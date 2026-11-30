@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CountRoster</string>
-    <string name="server_unreachable">Can’t reach the CountRoster server at %1$s.</string>
+    <string name="engine_failed">CountRoster couldn’t start its database engine.</string>
     <string name="retry">Try again</string>
-    <string name="change_server">Change server</string>
-    <string name="shortcut_server_short">Use a server</string>
-    <string name="shortcut_server_long">Switch to the server</string>
-    <string name="shortcut_phone_short">On this phone</string>
-    <string name="shortcut_phone_long">Switch to this phone</string>
 </resources>

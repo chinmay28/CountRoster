@@ -260,6 +260,11 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

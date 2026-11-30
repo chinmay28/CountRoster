@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // Dependency-licence check and third-party notices for everything CountRoster
-// ships: the server's Go binary, the web client's production npm packages,
-// and the Android app's Gradle dependencies.
+// ships: the Go binaries (server + mobile engine), the web client's
+// production npm packages, and the Android shell's Gradle dependencies.
 //
-//   node scripts/licenses.mjs check                    # fail on any non-permissive dependency
-//   node scripts/licenses.mjs notices <file>           # check, then write the notices file
-//   node scripts/licenses.mjs notices-android <file>   # the Android app's own notices (no Go needed)
+//   node scripts/licenses.mjs check            # fail on any non-permissive dependency
+//   node scripts/licenses.mjs notices <file>   # check, then write the notices file
 //
 // The web build runs `notices` into apps/web/public/third-party-notices.txt,
 // which the app links from the Data page. Policy and rationale: LICENSING.md.
@@ -37,7 +36,7 @@ function goComponents() {
   const server = join(root, 'server');
   const out = execFileSync(
     'go',
-    ['list', '-deps', '-f', '{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}\t{{.Main}}{{end}}', './cmd/countroster'],
+    ['list', '-deps', '-f', '{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}\t{{.Main}}{{end}}', './cmd/countroster', './cmd/engine'],
     { cwd: server, encoding: 'utf8' },
   );
   const seen = new Map();
@@ -46,7 +45,7 @@ function goComponents() {
     if (!path || main === 'true' || seen.has(path)) continue;
     const texts = licenseTexts(dir);
     seen.set(path, {
-      section: 'Server (Go)',
+      section: 'Server and on-device engine (Go)',
       name: path,
       version,
       license: texts[0] ? classify(texts[0]) : null,
@@ -58,7 +57,7 @@ function goComponents() {
   const std = licenseTexts(goroot);
   return [
     {
-      section: 'Server (Go)',
+      section: 'Server and on-device engine (Go)',
       name: 'Go standard library',
       version: execFileSync('go', ['env', 'GOVERSION'], { cwd: server, encoding: 'utf8' }).trim(),
       license: std[0] ? classify(std[0]) : null,
@@ -131,15 +130,7 @@ if (cmd === 'check') {
   mkdirSync(dirname(resolve(out)), { recursive: true });
   writeFileSync(resolve(out), renderNotices(result.all));
   console.log(`wrote ${out}`);
-} else if (cmd === 'notices-android' && out) {
-  // What the APK ships: its Gradle dependencies, and nothing of the server's.
-  const all = androidComponents();
-  const result = { all, bad: all.filter((c) => !isAllowed(c.license)), missingText: all.filter((c) => c.texts.length === 0) };
-  if (!report(result)) process.exit(1);
-  mkdirSync(dirname(resolve(out)), { recursive: true });
-  writeFileSync(resolve(out), renderNotices(result.all));
-  console.log(`wrote ${out}`);
 } else {
-  console.error('usage: licenses.mjs check | notices <file> | notices-android <file>');
+  console.error('usage: licenses.mjs check | notices <file>');
   process.exit(2);
 }

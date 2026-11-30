@@ -1,18 +1,35 @@
 package io.github.chinmay28.countroster
 
 import android.app.Application
-import io.github.chinmay28.countroster.phone.PhoneData
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 
-/** Process-wide singletons: the mode store and, once opened, the phone's database. */
+/**
+ * Process-wide wiring: the engine host, the signals it has to follow (DNS,
+ * timezone), and the background cloud-backup job.
+ */
 class CountRosterApp : Application() {
-    val modes by lazy { ModeStore(this) }
+    override fun onCreate() {
+        super.onCreate()
+        val host = EngineHost.get(this)
 
-    /** Opened on first use — never in server mode. */
-    val phone by lazy { PhoneData(this) }
+        DnsWatcher(this, host::updateDns).start()
+
+        // The engine's zone is fixed at launch (Go can't read Android's), so a
+        // zone change means a new engine. Open screens reload onto it via
+        // EngineHost's listeners.
+        ContextCompat.registerReceiver(
+            this,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = host.restart()
+            },
+            IntentFilter(Intent.ACTION_TIMEZONE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+
+        CloudBackupWorker.schedule(this)
+    }
 }
-
-val android.content.Context.countRoster: CountRosterApp get() = applicationContext as CountRosterApp
-
-/** The version as the web client and the server write it: "v2026.11.130" ("dev" for a local build). */
-val displayVersion: String
-    get() = BuildConfig.VERSION_NAME.let { if (it.firstOrNull()?.isDigit() == true) "v$it" else it }

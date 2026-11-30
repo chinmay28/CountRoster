@@ -14,28 +14,6 @@ push to `main` is not a release. A `v*` tag (or a `release/v*` branch) works
 too. A heading must name the tag exactly — the workflow refuses to publish a tag
 that isn't the version its commit builds, or one this file doesn't name.
 
-## Unreleased
-
-**The Android app: connect to a server, or run natively on the phone.**
-
-- A new first screen asks where your trackers are — **Connect to a server**
-  (your CountRoster server's web app, on the phone) or **Run on this phone**.
-  Switching between them is one tap from either side (the mode badge, the
-  bar above the server's page, or a long-press on the app icon) and never
-  moves or deletes data.
-- **Run on this phone** is now a native app (Kotlin, Jetpack Compose) with
-  the web app's screens: Home, tracker pages with breakdowns, entries and
-  notes (with their edit history), the tracker form with custom fields and
-  period windows, quick log, Groups and Data. Its database has the server's
-  schema, and it exports and restores the same `.countroster.zip` bundle, so
-  data moves between phone and server either way. Not in the phone app yet:
-  spending imports, cloud backup, trend charts, Log multiple, section
-  rearranging (all still on a server).
-- The app no longer runs the Go server inside it, and **Sync** is replaced by
-  *Connect to a server*. Upgrading preselects what you used; if the phone
-  still holds the earlier app's data, the phone app's Data page offers to
-  bring it over.
-
 ## v2026.11.127 — the Android app, attached
 
 **Downloads:** `countroster-linux-arm64` (the server, `.sha256` beside it) and

@@ -1,35 +1,35 @@
 name: Android
 
-# Builds the Android app (apps/android) and tests it at two levels:
+# Builds the Android app (apps/android) and tests it at three levels:
 #
-#   * JVM unit tests — :core, the phone app's domain (the Go core's suites
-#     ported case by case, the backup bundle against the server's golden
-#     fixtures, the mode rules), and :app's bridge and shortcut logic; plus
-#     Android lint;
-#   * instrumented tests on an emulator — the first screen, the native app
-#     over the real on-device database, and the server mode's web view.
+#   * JVM unit tests — the launcher, bridge and shortcut logic, plus the
+#     Kotlin launcher driving the real Go engine (a host-native build of it);
+#   * the Go engine suites, including the engine under Android's exact app
+#     seccomp allowlist — x86_64 here, and the shipping arm64 binary on an
+#     arm64 runner;
+#   * instrumented tests on an emulator — the x86_64 engine exec'd from the
+#     native library directory under Android's real seccomp filter, its
+#     timezone and DNS, and the WebView rendering the app.
 #
-# The debug APK is uploaded as an artifact. See apps/android/README.md.
+# The debug APK is uploaded as an artifact. See MOBILE.md.
 
 on:
   push:
     paths:
       - 'apps/android/**'
-      - 'server/internal/migrate/**'
-      - 'server/internal/backup/**'
-      - 'server/internal/jsjson/**'
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - 'server/**'
       - 'scripts/build-android.sh'
-      - 'scripts/licenses*.mjs'
       - 'scripts/version.mjs'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'apps/android/**'
-      - 'server/internal/migrate/**'
-      - 'server/internal/backup/**'
-      - 'server/internal/jsjson/**'
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - 'server/**'
       - 'scripts/build-android.sh'
-      - 'scripts/licenses*.mjs'
       - 'scripts/version.mjs'
       - '.github/workflows/android.yml'
   workflow_dispatch:
@@ -43,7 +43,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build, unit test and lint
+    name: Build and unit test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +55,11 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -64,6 +69,13 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # Includes the Android seccomp stand-in: the stock x86_64 engine must die
+      # under it and the patched one must work (cmd/engine/androidlibc).
+      - name: Go engine tests
+        env:
+          COUNTROSTER_SECCOMP_TEST: '1'
+        run: cd server && go test ./internal/engine/... ./internal/stack/... ./cmd/engine/...
 
       # A throwaway keystore proves the release signing path (the real key
       # lives in the release workflow's secrets).
@@ -80,20 +92,14 @@ jobs:
             echo "COUNTROSTER_KEY_PASSWORD=ci-pass"
           } >> "$GITHUB_ENV"
 
-      # :core:test reads the Go migrations, tables and golden fixtures it
-      # mirrors, so a server schema change that isn't ported fails here.
-      - name: Build the app, run its unit tests and lint
-        run: scripts/build-android.sh :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+      - name: Build the app and run its unit tests
+        run: scripts/build-android.sh assembleDebug assembleRelease testDebugUnitTest
 
-      - name: Verify the release APK is signed and carries no server
+      - name: Verify the release APK is signed
         run: |
           set -euo pipefail
-          apk=apps/android/app/build/outputs/apk/release/app-release.apk
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
-          "$apksigner" verify --print-certs "$apk"
-          if unzip -l "$apk" | grep -E 'libcountroster'; then
-            echo "::error::the APK should carry no CountRoster engine binary"; exit 1
-          fi
+          "$apksigner" verify --print-certs apps/android/app/build/outputs/apk/release/app-release.apk
 
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4
@@ -102,14 +108,39 @@ jobs:
           path: apps/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Upload test and lint reports
+      - name: Upload unit test reports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-reports
-          path: |
-            apps/android/core/build/reports/
-            apps/android/app/build/reports/
+          path: apps/android/app/build/reports/tests/
+
+  # The phone binary itself — built exactly as the app packages it — on an
+  # arm64 runner, under Android's arm64 app seccomp allowlist
+  # (cmd/engine/android_policy_test.go). It's a static binary, so it runs
+  # directly, as it does on a phone.
+  engine-arm64:
+    name: arm64 engine under Android's seccomp policy
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Build the engines as the app ships them
+        run: |
+          set -euo pipefail
+          server/cmd/engine/build-android-engines.sh "$RUNNER_TEMP/jniLibs"
+          file "$RUNNER_TEMP/jniLibs/arm64-v8a/libcountroster_engine.so"
+
+      - name: Run the arm64 engine under Android's arm64 app policy
+        env:
+          COUNTROSTER_SECCOMP_TEST: '1'
+          COUNTROSTER_SECCOMP_ENGINE: ${{ runner.temp }}/jniLibs/arm64-v8a/libcountroster_engine.so
+        run: cd server && go test -count=1 -v -run 'AndroidsFilter' ./cmd/engine
 
   emulator:
     name: Instrumented tests (emulator)
@@ -124,6 +155,11 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
 
       - uses: actions/setup-java@v4
         with:
@@ -151,14 +187,16 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          # A non-UTC zone, so the test can tell the device's zone from UTC.
-          # On failure: the crash buffer and the app's lines, plus the whole
+          # A non-UTC zone, so the test can tell the device's zone from Go's
+          # UTC default. `adb root` works on google_apis images. On failure:
+          # the crash buffer and the lines that say who died and why (an
+          # unfiltered '*:E' tail is all Play services noise), plus the whole
           # logcat in the uploaded report.
           script: |
             adb root || true
             adb wait-for-device
             adb shell setprop persist.sys.timezone America/Los_Angeles || true
-            cd apps/android && ./gradlew --no-daemon connectedDebugAndroidTest || { mkdir -p app/build/reports/androidTests; adb logcat -d -v threadtime > app/build/reports/androidTests/logcat.txt; adb logcat -d -b crash; grep -E 'CountRoster|TestRunner|AndroidRuntime|chromium|cr_|ActivityManager.*(countroster|Kill|died|ANR)' app/build/reports/androidTests/logcat.txt | tail -n 400; exit 1; }
+            cd apps/android && ./gradlew --no-daemon connectedDebugAndroidTest || { mkdir -p app/build/reports/androidTests; adb logcat -d -v threadtime > app/build/reports/androidTests/logcat.txt; adb logcat -d -b crash; grep -E 'CountRoster|TestRunner|AndroidRuntime|DEBUG|libc|chromium|cr_|ActivityManager.*(countroster|Kill|died|ANR)|lowmemorykiller|lmkd' app/build/reports/androidTests/logcat.txt | tail -n 400; exit 1; }
 
       - name: Upload instrumented test reports
         if: always()

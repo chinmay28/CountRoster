@@ -1,128 +1,136 @@
 package io.github.chinmay28.countroster
 
-import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.chinmay28.countroster.core.backup.JsObj
-import io.github.chinmay28.countroster.core.mode.AppMode
-import io.github.chinmay28.countroster.core.mode.ModeState
+import io.github.chinmay28.countroster.engine.Endpoint
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
- * What only a device can prove: the phone database opens through the
- * framework's SQLite with the server's schema, stamps the device's timezone,
- * round-trips a backup bundle; the launcher routes each mode to its screen;
- * and the server mode's web view comes up locked to its origin with the
- * bridge in place.
+ * What only a device can prove: the engine runs when exec'd from the native
+ * library directory, it stamps the device's timezone (Go alone would say
+ * UTC), it resolves hostnames (Go alone can't on Android), and the WebView
+ * renders the app behind the session cookie.
  */
 @RunWith(AndroidJUnit4::class)
 class AppSmokeTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val app get() = context.applicationContext as CountRosterApp
 
-    @Before
-    fun reset() {
-        app.modes.save(ModeState())
+    private fun call(ep: Endpoint, method: String, path: String, body: String? = null): Pair<Int, String> {
+        val conn = URL(ep.baseUrl + path).openConnection() as HttpURLConnection
+        conn.requestMethod = method
+        conn.setRequestProperty("Authorization", "Bearer ${ep.secret}")
+        if (body != null) {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(body.toByteArray()) }
+        }
+        val status = conn.responseCode
+        val text = (if (status < 400) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+        conn.disconnect()
+        return status to text
     }
 
     @Test
-    fun thePhoneDatabaseIsACountRosterDatabaseInTheDevicesZone() {
-        val core = app.phone.core
-        val tracker = core.trackers.create(mapOf("name" to "Smoke", "kind" to "count"))
-        val entry = core.entries.log(tracker.id, mapOf("value" to 2))
+    fun engineRunsOnTheDeviceInItsTimezone() {
+        val ep = EngineHost.get(context).awaitReady()
+        assertEquals(200, call(ep, "GET", "/api/health").first)
+
+        val (status, tracker) = call(ep, "POST", "/api/trackers", """{"name":"Smoke","kind":"count"}""")
+        assertEquals(tracker, 201, status)
         val offset = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("xxx")) // e.g. -07:00
-        assertTrue("created_at ${tracker.createdAt} should carry $offset", tracker.createdAt.endsWith(offset))
-        assertEquals(2.0, core.entries.get(entry.id)!!.value, 0.0)
-        // The server's typed comparisons hold on the framework's SQLite too.
-        assertEquals(2.0, core.stats.targetProgressFor(tracker.id).current, 0.0)
-        val version = app.phone.storage.query("SELECT value FROM app_meta WHERE key = 'schema_version'").single()["value"]
-        assertEquals("11", version)
-        core.trackers.delete(tracker.id)
+        assertTrue("created_at in $tracker should carry $offset", tracker.contains("$offset\""))
     }
 
     @Test
-    fun aBundleRoundTripsOnTheDevice() {
-        val phone = app.phone
-        val t = phone.core.trackers.create(mapOf("name" to "Bundle smoke"))
-        phone.core.entries.log(t.id, mapOf("value" to 1.5))
-        fun checksum() = (phone.backup.buildManifest("smoke")["checksums"] as JsObj)["tables"]
-        val before = checksum()
-        val bytes = phone.backup.exportBundle("smoke")
-        val result = phone.backup.importBundle(bytes, confirmOverwrite = true)
-        assertTrue(result.importedRows.getValue("trackers") >= 1)
-        assertNotNull(phone.core.trackers.list().firstOrNull { it.name == "Bundle smoke" })
-        assertEquals("a restore reproduces the exported rows exactly", before, checksum())
-        phone.core.trackers.delete(t.id)
+    fun engineResolvesHostnames() {
+        val ep = EngineHost.get(context).awaitReady()
+        // example.com answers but isn't CountRoster — reaching that verdict
+        // means the name resolved. A DNS failure reads "lookup example.com …".
+        // The network callback hands the DNS servers over asynchronously and
+        // a freshly booted emulator's network can be slow to come up, so keep
+        // asking until the verdict arrives rather than betting on one try.
+        val deadline = System.currentTimeMillis() + 60_000
+        var body = ""
+        while (true) {
+            body = runCatching {
+                call(ep, "POST", "/_engine/sync/probe", """{"url":"http://example.com"}""").second
+            }.getOrElse { "request failed: $it" }
+            if (body.contains("isn't a CountRoster server") || System.currentTimeMillis() > deadline) break
+            Thread.sleep(1_000)
+        }
+        assertFalse("DNS failed: $body", body.contains("lookup "))
+        assertTrue(body, body.contains("isn't a CountRoster server"))
     }
 
     @Test
-    fun aFirstLaunchShowsTheTwoCards() {
-        ActivityScenario.launch(MainActivity::class.java).use {
-            waitFor { resumedActivity() is SetupActivity }
+    fun theWebViewRendersTheAppInLocalMode() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val footer = awaitFooter(scenario)
+            assertTrue("footer was: $footer", footer.contains("Stored on this device"))
+
+            val caps = evaluate(scenario, "window.CountRosterNative.capabilities()")
+            assertTrue(caps, caps.contains("saveUrl"))
         }
     }
 
     @Test
-    fun thePhoneModeOpensTheNativeApp() {
-        app.modes.save(ModeState(AppMode.PHONE, null))
-        ActivityScenario.launch(MainActivity::class.java).use {
-            waitFor { resumedActivity() is PhoneActivity }
-        }
-    }
-
-    @Test
-    fun theServerModeOpensTheWebViewOnItsOrigin() {
-        app.modes.save(ModeState(AppMode.SERVER, "http://127.0.0.1:9"))
-        val intent = Intent(context, ServerActivity::class.java).putExtra(ServerActivity.EXTRA_ORIGIN, "http://127.0.0.1:9")
-        ActivityScenario.launch<ServerActivity>(intent).use { scenario ->
-            var url: String? = null
-            var bridge = ""
-            waitFor {
-                scenario.onActivity { url = it.webViewForTest.url }
-                url != null
-            }
-            assertTrue("loaded $url", url!!.startsWith("http://127.0.0.1:9"))
-            val latch = java.util.concurrent.CountDownLatch(1)
+    fun theAppSurvivesTheWebViewRendererDying() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            assertTrue("app never rendered", awaitFooter(scenario).contains("Stored on this device"))
+            // What a renderer crash, or the system reclaiming it, looks like.
+            var crashed: Any? = null
             scenario.onActivity {
-                it.webViewForTest.evaluateJavascript("typeof window.CountRosterNative") { r -> bridge = r; latch.countDown() }
+                crashed = it.webViewForTest
+                it.webViewForTest.loadUrl("chrome://crash")
             }
-            latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
-            assertEquals("\"object\"", bridge)
+            // Unhandled, Android would kill the app here; handled, a fresh
+            // WebView replaces the dead one and reopens the same screen.
+            val deadline = System.currentTimeMillis() + 15_000
+            var replaced = false
+            while (!replaced && System.currentTimeMillis() < deadline) {
+                scenario.onActivity { replaced = it.webViewForTest !== crashed }
+                if (!replaced) Thread.sleep(100)
+            }
+            assertTrue("the crashed WebView was never replaced", replaced)
+            assertTrue("app didn't recover", awaitFooter(scenario).contains("Stored on this device"))
         }
     }
 
-    @Test
-    fun theSwitchShortcutKeepsBothModesState() {
-        app.modes.save(ModeState(AppMode.PHONE, "http://pi.local:8787"))
-        MainActivity.route(context, Intent(MainActivity.ACTION_SWITCH_TO_SERVER))
-        assertEquals(ModeState(AppMode.SERVER, "http://pi.local:8787"), app.modes.load())
-        MainActivity.route(context, Intent(MainActivity.ACTION_SWITCH_TO_PHONE))
-        assertEquals(ModeState(AppMode.PHONE, "http://pi.local:8787"), app.modes.load())
-    }
-
-    private fun resumedActivity(): android.app.Activity? {
-        var found: android.app.Activity? = null
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            found = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()
-        }
-        return found
-    }
-
-    private fun waitFor(timeoutMs: Long = 15_000, check: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
+    private fun awaitFooter(scenario: ActivityScenario<MainActivity>): String {
+        val deadline = System.currentTimeMillis() + 30_000
+        var footer = ""
         while (System.currentTimeMillis() < deadline) {
-            if (check()) return
-            Thread.sleep(200)
+            footer = runCatching {
+                evaluate(scenario, "(document.querySelector('.app__footer')||{}).textContent||''")
+            }.getOrDefault("")
+            if (footer.contains("Stored on this device")) break
+            Thread.sleep(250)
         }
-        throw AssertionError("timed out waiting")
+        return footer
+    }
+
+    /** Run [script] in the WebView and return its JSON-encoded result, unquoted. */
+    private fun evaluate(scenario: ActivityScenario<MainActivity>, script: String): String {
+        val latch = CountDownLatch(1)
+        var result = ""
+        scenario.onActivity { activity ->
+            activity.webViewForTest.evaluateJavascript(script) {
+                result = it ?: ""
+                latch.countDown()
+            }
+        }
+        latch.await(5, TimeUnit.SECONDS)
+        return result.trim('"').replace("\\\"", "\"")
     }
 }
