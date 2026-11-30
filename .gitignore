@@ -37,3 +37,4 @@ apps/android/local.properties
 
 # Generated at build time by scripts/licenses.mjs (the web build's prebuild step)
 apps/web/public/third-party-notices.txt
+apps/android/core/build/

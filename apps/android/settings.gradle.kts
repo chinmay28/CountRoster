@@ -15,4 +15,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "CountRoster"
-include(":app")
+include(":core")
+// `-PcoreOnly` builds and tests :core alone — no Android SDK needed.
+if (!providers.gradleProperty("coreOnly").isPresent) include(":app")
