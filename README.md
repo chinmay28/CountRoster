@@ -8,10 +8,11 @@ built as a **client-server** app so every device shares one dataset:
   desktop and mobile clients all read and write the same data.
 - **Mobile-friendly PWA.** The web client is installable and behaves like an app
   on a phone — no app store, no native build.
-- **An Android app, local-first.** The same UI with the server's own engine
-  running on the phone: data stays on the device, no server needed. Turn on
-  **Sync** under Data to share one dataset with your server, other phones and
-  the PWA ([apps/android](./apps/android/README.md), [MOBILE.md](./MOBILE.md)).
+- **An Android app, two ways.** **Connect to a server** shows your server's
+  web app on the phone, sharing its data; **Run on this phone** is a native
+  app with the data on the device, offline. Switch in one tap; move data
+  between them with a `.countroster.zip` backup
+  ([docs/android.md](./docs/android.md), [apps/android](./apps/android/README.md)).
 - **Real data export.** Backups are documented open formats (a `.countroster.zip`
   bundle of JSON + per-table CSVs, plus a raw SQLite download).
 - **Automatic cloud backup.** Point the server at a folder in your Dropbox or
@@ -38,7 +39,7 @@ countroster/
 │   └── core/                 # @countroster/core — TS domain types + in-memory test double for the web client
 └── apps/
     ├── web/                  # @countroster/web — installable PWA client (Vite + React)
-    └── android/              # Android app — a WebView over the on-device Go engine (server/cmd/engine)
+    └── android/              # Android app — a server's web client, or native Kotlin on the phone (core/ + app/)
 ```
 
 The deployable artifact is a **single static Go binary** (`server/bin/countroster`)
@@ -176,7 +177,8 @@ pin backup-bundle compatibility with the original TypeScript implementation.
 - [apps/web/README.md](./apps/web/README.md) — the PWA client
 - [DEPLOYMENT.md](./DEPLOYMENT.md) — deploying the server + PWA
 - [LICENSING.md](./LICENSING.md) — AGPL plus dual licensing, dependencies, name and logo
-- [MOBILE.md](./MOBILE.md) — the Android app: on-device engine, sync, iOS notes
+- [docs/android.md](./docs/android.md) — the Android app: user guide
+- [MOBILE.md](./MOBILE.md) — the Android app's design, and why it no longer runs the server on the phone
 - [apps/android/README.md](./apps/android/README.md) — building the Android app
 
 ## License

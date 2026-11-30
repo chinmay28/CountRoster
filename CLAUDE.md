@@ -8,7 +8,7 @@ CountRoster is an "anything tracker" (habits, meds, symptoms, spending, moods). 
 
 - `server/` — the **Go** backend: domain layer (schema, services, aggregations, backup) + REST API over a `modernc.org/sqlite` file. Compiles to **one static binary** that also serves the PWA. This SQLite file is the single shared source of truth.
 - `apps/web` (`@countroster/web`) — a mobile-friendly, installable **PWA** (Vite + React) that talks to the server over HTTP and behaves like an app.
-- `apps/android` — the **Android app**: a thin Kotlin shell whose WebView shows the same web client, served by an **on-device engine** (`server/cmd/engine`, the server's own Go code as a child process). Local data by default; **Sync** proxies `/api` to a server. See `MOBILE.md`.
+- `apps/android` — the **Android app**, two modes chosen on its first screen: **Connect to a server** (the server's web client in an origin-locked WebView) or **Run on this phone** (a native Kotlin/Compose app whose domain is a JVM-tested port of the server's, in `apps/android/core`). See `apps/android/README.md`.
 - `packages/core` (`@countroster/core`) — the *original* TypeScript domain layer, now retained **only** as the web client's type source and in-memory test double. It is not the production path.
 
 > **History:** this project began *local-first* (per-device SQLite; Expo shells), pivoted to client-server on Node/Express/TypeScript, and was then **rewritten in Go** with zero contract changes — the REST API, SQL schema, on-disk SQLite file, and backup format are bit-compatible with the TS implementation, and the UI didn't change at all. Parts of `DESIGN.md`/`DEPLOYMENT.md` describe the older eras — they're marked where superseded. There is **no auth** by design: the server runs on a trusted network (LAN/Tailscale/VPN).
@@ -34,7 +34,7 @@ go test ./...        # the authoritative domain + API suites
 go build ./...       # compile check
 ```
 
-Android (needs JDK 17+ and the Android SDK; no NDK): `scripts/build-android.sh [gradle tasks]` — builds the native web bundle, cross-compiles the engine into `apps/android/app/src/main/jniLibs/`, then runs Gradle (default `assembleDebug`). JVM tests: `testDebugUnitTest`; CI (`.github/workflows/android.yml`) also runs instrumented tests on an emulator.
+Android (needs Node, JDK 17+ and the Android SDK; not Go): `scripts/build-android.sh [gradle tasks]` — writes the app's licence notices, then runs Gradle with the calendar version (default `assembleDebug`). CI (`.github/workflows/android.yml`) runs `:core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`, and instrumented tests on an emulator. `cd apps/android && ./gradlew --no-daemon -PcoreOnly :core:test` needs no SDK.
 
 Run the app in development (two processes; **build core first** so the web client's imported types exist):
 
@@ -58,7 +58,7 @@ There is no linter/formatter beyond `gofmt`/`go vet` (server) and TypeScript str
 browser PWA (apps/web)  ──HTTP/REST──>  Go server (server/)  ──>  SQLite file
 ```
 
-The client holds **no business logic** — it's a typed HTTP client whose service objects (`apps/web/src/api/client.ts`) mirror the domain service interfaces, so React pages call `core.trackers.list()` etc. regardless of whether that's a local TS core (component tests) or the API client (production). All domain logic lives in `server/internal/core` and runs server-side.
+The web client holds **no business logic** — it's a typed HTTP client whose service objects (`apps/web/src/api/client.ts`) mirror the domain service interfaces, so React pages call `core.trackers.list()` etc. regardless of whether that's a local TS core (component tests) or the API client (production). All domain logic lives in `server/internal/core` and runs server-side. **The one exception is the Android app's "Run on this phone" mode**, which runs a Kotlin port of that domain on the phone (`apps/android/core`: the same migrations verbatim, the same SQL, the same validators, the backup bundle and jsjson). It is held to the Go code by tests, not by care — see "The Android app" below.
 
 ### The wire contract is frozen
 
@@ -70,7 +70,7 @@ The PWA is compiled against the REST API's exact shapes: snake_case JSON field n
 
 ### Composition root
 
-`internal/stack` does: open storage → `migrate.Run` → `core.New(storage, clock)` → backup → cloud → `api.New(...)`. Both `cmd/countroster` (the server) and `internal/engine` (the phone) build exactly this — keep it the one place. The web handler (SPA fallback, quick-log shell) is `internal/web`. `core.App` bundles the services (`Trackers`, `Fields`, `Entries`, `Notes`, `Groups`, `Stats`, `Transactions`); backup is `backup.Service`.
+`internal/stack` does: open storage → `migrate.Run` → `core.New(storage, clock)` → backup → cloud → `api.New(...)`. Both `cmd/countroster` (the server) and `internal/engine` (the old on-device engine, no longer shipped) build exactly this — keep it the one place. The web handler (SPA fallback, quick-log shell) is `internal/web`. `core.App` bundles the services (`Trackers`, `Fields`, `Entries`, `Notes`, `Groups`, `Stats`, `Transactions`); backup is `backup.Service`.
 
 ### Service layer (`server/internal/core`)
 
@@ -99,7 +99,7 @@ Over the wire an `Entry` grows a `fields` array (always present, `[]` when there
 
 `server/internal/migrate` holds the numbered migrations (SQL copied **verbatim** from the TS core — both implementations must produce identical databases) and the runner (reads `schema_version` from `app_meta`, applies pending migrations in one transaction, idempotent).
 
-**Never edit a shipped migration — add a new one.** When you change the schema, update in lockstep: the migration SQL, the row structs in `internal/core/types.go`, the validators in `internal/core/validate.go`, the backup table list in `internal/backup/tables.go`, **and** the TS mirrors (`packages/core/src/schema/{tables,validators}.ts` + a matching TS migration) so the web test double stays faithful. (`cloud_backup_settings` and `cloud_provider_credentials`, migrations 009/010, are deliberately left out of the backup list — they hold OAuth tokens and client secrets. See below.)
+**Never edit a shipped migration — add a new one.** When you change the schema, update in lockstep: the migration SQL, the row structs in `internal/core/types.go`, the validators in `internal/core/validate.go`, the backup table list in `internal/backup/tables.go`, the TS mirrors (`packages/core/src/schema/{tables,validators}.ts` + a matching TS migration) so the web test double stays faithful, **and** the Android port (`apps/android/core/.../db/Migrations.kt` and `backup/Tables.kt` verbatim, plus `domain/Types.kt`, `Scan.kt`, `Validate.kt`) — `MigrationsTest` fails until the Kotlin copies match the Go source. (`cloud_backup_settings` and `cloud_provider_credentials`, migrations 009/010, are deliberately left out of the backup list — they hold OAuth tokens and client secrets. See below.)
 
 ### Automatic cloud backup lives in `internal/cloud`
 
@@ -156,8 +156,9 @@ always builds the same version, which is what lets the release workflow refuse
 a tag that isn't its commit's version. The month is unpadded, which keeps the
 tag valid semver. `scripts/version.mjs` is the one place it's assembled:
 `--ldflags` prints the `-X …version.Year/Month/Patch` flags every Go build
-stamps with (`build:server`, the release workflow, `build-android.sh`,
-`quickstart.sh`), and Vite's `define` inlines the same string into the bundle
+stamps with (`build:server`, the release workflow, `quickstart.sh`), and
+`build-android.sh` passes the same version and patch to Gradle as the APK's
+versionName/versionCode; Vite's `define` inlines the same string into the bundle
 (`apps/web/build-version.ts`). An unstamped `go build` inside a checkout still
 gets YEAR.MONTH from the commit time Go embeds (`vcs.time`, read the same UTC
 way) and reports patch `0`; `go run`/`go test` report `v0.0.0`. The web reads
@@ -187,19 +188,44 @@ two, so rename one and you must rename the other. A second job attaches
 shared `ANDROID_KEYSTORE_*` pair) when the secrets exist, and with the runner's
 debug key, with a warning, when they don't.
 
-### The mobile engine (`internal/engine`, `cmd/engine`, `apps/android`)
+### The Android app (`apps/android`)
 
-The Android app execs `cmd/engine` (packaged as `jniLibs/<abi>/libcountroster_engine.so`, built by `scripts/build-android.sh`) and points a WebView at it on loopback. `/api` goes to the local stack or, in sync mode, through a reverse proxy to a server; `/_engine/*` is the engine's own API (mode switch, safety bundles, DNS, cloud tick) and never exists on a server. Rules:
+Two modes, picked on a SAND-Vault-style first screen and switchable in one tap
+from either (the native header's mode badge, the bar above the web view, the
+launcher icon's long-press shortcuts). Each keeps its own state and a switch
+touches neither; the rules are `apps/android/core/.../mode/ModeState.kt`
+(`ModeSwitchTest`). Design: `apps/android/README.md`; user guide:
+`docs/android.md`; history: `MOBILE.md`.
 
-- **Launcher contract** — flags, `COUNTROSTER_ENGINE_SECRET` in the env, one `COUNTROSTER_ENGINE_READY {…}` stdout line, exit on stdin EOF. Defined in `cmd/engine/main.go`, mirrored by `apps/android/.../engine/EngineCommand.kt` + `ReadyLine.kt`; change both together.
-- **Everything behind the per-launch secret** (`engine.Gate`: cookie for the WebView, bearer for the shell) — loopback ports are reachable by every app on a phone. The proxy must never forward it.
-- **Go on Android has no timezone and no DNS without cgo**: the engine sets `time.Local` from `--tz` (and embeds tzdata) and resolves through `engine.DNS`, fed by the shell. Keep the engine `CGO_ENABLED=0`.
-- **x86_64 needs the patched syscall shim.** On x86_64, modernc's musl uses legacy syscalls (`lstat`, `access`, `open`, …) that Android's app seccomp filter kills with SIGSYS (arm64 has none). The x86_64 engine is built by `server/cmd/engine/androidlibc/build-amd64.sh` against a patched `syscall_musl.go` pinned by `BASE_SHA256`; a modernc upgrade fails that build until the overlay is re-derived. `COUNTROSTER_SECCOMP_TEST=1 go test ./cmd/engine` runs the engine under Android's exact app seccomp allowlist (`cmd/engine/android_policy_test.go`, generated by `testdata/gen_android_policy.go` from AOSP's files in `testdata/bionic`); CI runs it on x86_64 and, for the shipping arm64 binary, on an arm64 runner.
-- **`api.APILevel`** (reported by `/api/health`) — bump it whenever the API gains something a client may send or rely on. A synced app refuses (and won't write to) a server below its level, because validators silently drop unknown fields.
-- Mode switches move data **before** flipping and take a safety bundle before anything overwrites data; the local DB is never deleted. `engine.json` (the mode) stays out of SQLite and the backup bundle.
-- The native bridge is `window.CountRosterNative` (`apps/web/src/lib/platform.ts`, `apps/android/.../bridge/`): synchronous `capabilities()`, async `postMessage` RPC — keep it async so an iOS host can implement it.
-
-The web client renders mobile-only UI (Sync settings, home-screen pin) only when `/_engine/status` or the bridge answers, so the PWA is unaffected. The engine embeds the `vite build --mode native` bundle (no service worker).
+- **Connect to a server** — the server's web client in a WebView locked to
+  the server's origin (`ServerActivity`). The native bridge
+  `window.CountRosterNative` (`apps/web/src/lib/platform.ts`,
+  `apps/android/.../bridge/`): synchronous `capabilities()`, async
+  `postMessage` RPC (`saveUrl`, `pinShortcut`) — keep it async so an iOS host
+  can implement it.
+- **Run on this phone** — native Kotlin/Compose (`PhoneActivity`,
+  `phone/ui/*`), mirroring the web client's screens, names and tokens. Its
+  domain is `:core`, plain Kotlin with no Android imports: the Go services
+  with their SQL unchanged over a 3-method `Storage` (`AndroidStorage` on the
+  phone, sqlite-jdbc in tests), the migrations verbatim, the validators, the
+  period windows, the `.countroster.zip` bundle with the JS-canonical checksum,
+  and the web client's display logic. **Rules:** keep logic in `:core`, keep
+  `:core` the server's twin — port a server change there with its tests, and
+  don't let the SQL drift (two statements use `INSERT OR IGNORE/REPLACE`
+  instead of `ON CONFLICT`, which Android 8–10's SQLite lacks). The golden
+  fixtures (`server/internal/backup/testdata`,
+  `apps/android/core/src/test/resources/go-bundle.zip`) prove bundles move
+  between phone and server; regenerate the Go one only deliberately.
+  Features not ported are listed in the app's Data page and `docs/android.md`
+  ("Not in the phone app yet") — no half-working screens.
+- **No Go in the APK.** `server/cmd/engine` and `internal/engine` (the old
+  on-device engine) stay in the repo and in `go test ./...`, but nothing
+  builds or ships them; the web client's engine-aware UI is inert against a
+  server. An upgrade from the engine-based app preselects the old mode from
+  `engine.json` and offers once to bring `files/engine/countroster.sqlite`
+  across via the bundle path.
+- Shipped Gradle dependencies are spelled out with versions in
+  `app/build.gradle.kts` (no BOM) so `scripts/licenses.mjs` sees each one.
 
 ### Aggregations
 
@@ -223,7 +249,7 @@ The web client renders mobile-only UI (Sync settings, home-screen pin) only when
 
 - CountRoster is licensed **`AGPL-3.0-only`** (`LICENSE` is the canonical GNU AGPL-3.0 text). Every workspace `package.json` carries `"license": "AGPL-3.0-only"`; keep that field on any new package you add.
 - **Dual licensing is the plan** (`LICENSING.md`): the public code is AGPL, and the maintainer also ships builds under other terms — an iOS App Store build can't be AGPL (App Store terms conflict with AGPL §10). That only works for code the project owns, so:
-- **Shipped dependencies must be permissive** (MIT/ISC/BSD/Apache-2.0/…), not merely AGPL-compatible — no GPL/LGPL/AGPL/MPL, which couldn't be relicensed. `node scripts/licenses.mjs check` (CI: `licenses.yml`) enforces it across the Go binaries (`go list -deps` of `cmd/countroster` + `cmd/engine`), production npm packages and the Android Gradle deps (`ANDROID_GROUP_LICENSES` in `scripts/licenses-lib.mjs` — a new Gradle group must be added there). The same script writes `apps/web/public/third-party-notices.txt` (web `prebuild`, `build-android.sh`), linked from the Data page's About section.
+- **Shipped dependencies must be permissive** (MIT/ISC/BSD/Apache-2.0/…), not merely AGPL-compatible — no GPL/LGPL/AGPL/MPL, which couldn't be relicensed. `node scripts/licenses.mjs check` (CI: `licenses.yml`) enforces it across the Go binaries (`go list -deps` of `cmd/countroster`), production npm packages and the Android Gradle deps (`ANDROID_GROUP_LICENSES` in `scripts/licenses-lib.mjs` — a new Gradle group must be added there). The same script writes `apps/web/public/third-party-notices.txt` (web `prebuild`), linked from the Data page's About section, and with `notices-android` the APK's own notices (`build-android.sh`), shown from the phone app's About.
 - **Contributions run through the CLA** (`CLA.md`, v2): one explicit signature per contributor via the CLA Assistant bot (`.github/workflows/cla.yml`, signatures on the `cla-signatures` branch; the maintainer's own PRs are skipped), plus a DCO `Signed-off-by` on every commit — commit with `git commit -s`. The CLA grants the maintainer (and successors/assigns) relicensing rights, app stores included; preserve that in any contribution tooling.
 - **The name/logo aren't AGPL-licensed** — forks must rebrand (`LICENSING.md`).
 - It's a network app, so **AGPL §13 applies to operators**: a modified server offered over a network must make its source available. Keep that note in the user-facing docs (`README.md`, `DEPLOYMENT.md`).
