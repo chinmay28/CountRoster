@@ -71,3 +71,22 @@ class QuickShortcutTest {
         assertNull(QuickShortcut.parseColor("#12345"))
     }
 }
+
+class DownloadsTest {
+    private val origin = io.github.chinmay28.countroster.core.mode.Origin("https", "counts.example.com", 443)
+
+    @Test
+    fun onlyDownloadsFromTheServersOwnOrigin() {
+        assertEquals("https://counts.example.com/api/backup/bundle", Downloads.sameOriginUrl(origin, "/api/backup/bundle"))
+        assertNull(Downloads.sameOriginUrl(origin, "//evil.example.com/x"))
+        assertNull(Downloads.sameOriginUrl(origin, "https://evil.example.com/x"))
+        assertNull(Downloads.sameOriginUrl(origin, "/\\evil"))
+    }
+
+    @Test
+    fun readsTheSuggestedFilename() {
+        assertEquals("countroster.countroster.zip", Downloads.filenameFromDisposition("attachment; filename=\"countroster.countroster.zip\""))
+        assertEquals("x.zip", Downloads.filenameFromDisposition("attachment; filename=../../x.zip"))
+        assertNull(Downloads.filenameFromDisposition(null))
+    }
+}

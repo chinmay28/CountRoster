@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CountRoster" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/countroster_ink</item>
+        <item name="android:colorBackground">@color/countroster_ink</item>
+    </style>
+    <style name="Theme.CountRoster.Native" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/countroster_bg</item>
+        <item name="android:colorBackground">@color/countroster_bg</item>
+    </style>
+    <style name="Theme.CountRoster.Router" parent="Theme.CountRoster.Native">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

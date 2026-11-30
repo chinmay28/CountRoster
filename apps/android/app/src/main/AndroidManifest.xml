@@ -1,15 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Sync mode talks to a CountRoster server; local mode needs neither. -->
+    <!-- "Connect to a server" loads the server's web client. "Run on this
+         phone" needs no permission at all. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- To hand the engine the active network's DNS servers. -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!--
       allowBackup is off: the data is health-adjacent and the database is a
       live SQLite file (an OS copy mid-write isn't a backup). The app's own
-      backups — bundle export, automatic cloud backup, sync — are the way out.
+      .countroster.zip export is the way out.
     -->
     <application
         android:name=".CountRosterApp"
@@ -19,19 +18,41 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.CountRoster">
+        android:theme="@style/Theme.CountRoster.Native">
 
-        <!-- configChanges: a rotation must not reload the WebView. -->
+        <!-- The launcher entry: routes to the first screen or the chosen mode. -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:exported="true"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
+            android:theme="@style/Theme.CountRoster.Router">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- configChanges: a rotation must not reload the web view. -->
+        <activity
+            android:name=".ServerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.CountRoster"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".PhoneActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

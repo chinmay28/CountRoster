@@ -3,18 +3,16 @@
 #
 #   scripts/build-android.sh [gradle tasks…]      (default: assembleDebug)
 #
-# Three stages, each feeding the next:
+# Two steps:
 #
-#   1. the web client, built with `--mode native` (no service worker), copied
-#      into server/cmd/engine/webdist/ for embedding;
-#   2. the Go engine, cross-compiled per ABI into the app's jniLibs/ as
-#      libcountroster_engine.so (server/cmd/engine/build-android-engines.sh)
-#      — the app execs it from its native library directory, the one place
-#      Android lets an app run a binary it ships;
-#   3. Gradle, with the calendar version passed in (scripts/version.mjs).
+#   1. the licence check, and the third-party notices the app shows under
+#      Data → About (scripts/licenses.mjs notices-android, into the app's
+#      generated assets);
+#   2. Gradle, with the calendar version passed in (scripts/version.mjs).
 #
-# Needs Node, Go, a JDK 17+, and the Android SDK (ANDROID_HOME). No NDK: the
-# engine is pure Go (CGO_ENABLED=0), like the server.
+# Needs Node, a JDK 17+ and the Android SDK (ANDROID_HOME). Not Go: the app
+# no longer carries a server — "Connect to a server" shows a server's own web
+# client, and "Run on this phone" is native Kotlin (apps/android/core).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,24 +25,8 @@ version="$(node scripts/version.mjs)"
 patch="$(node scripts/version.mjs --patch)"
 echo "==> CountRoster $version for Android"
 
-echo "==> web client (--mode native)"
-npm run build --workspace @countroster/core >/dev/null
 # The licence check gates the build, and its notices ship in the app.
-node scripts/licenses.mjs notices apps/web/public/third-party-notices.txt
-(cd apps/web && npx tsc --noEmit && npx vite build --mode native --emptyOutDir --outDir dist-native >/dev/null)
-find server/cmd/engine/webdist -mindepth 1 ! -name README.txt -exec rm -rf {} +
-cp -r apps/web/dist-native/. server/cmd/engine/webdist/
-
-# The engine for each ABI (static binaries; see that script).
-jni="apps/android/app/src/main/jniLibs"
-rm -rf "$jni"
-server/cmd/engine/build-android-engines.sh "$jni" "-s -w $(node scripts/version.mjs --ldflags)"
-
-# A host-native engine for the JVM unit tests (RealEngineTest), so they
-# drive the real binary through the Kotlin launcher on any dev machine.
-echo "==> engine for the host (JVM tests)"
-(cd server && CGO_ENABLED=0 go build -trimpath \
-  -o ../apps/android/app/build/host-engine/countroster-engine ./cmd/engine)
+node scripts/licenses.mjs notices-android apps/android/app/build/generated/notices/third-party-notices.txt
 
 echo "==> gradle ${tasks[*]}"
 cd apps/android
