@@ -3,12 +3,16 @@ package io.github.chinmay28.countroster
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.chinmay28.countroster.core.AppConfig
+import io.github.chinmay28.countroster.core.AppMode
 import io.github.chinmay28.countroster.engine.Endpoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.ZonedDateTime
@@ -20,11 +24,21 @@ import java.util.concurrent.TimeUnit
  * What only a device can prove: the engine runs when exec'd from the native
  * library directory, it stamps the device's timezone (Go alone would say
  * UTC), it resolves hostnames (Go alone can't on Android), and the WebView
- * renders the app behind the session cookie.
+ * renders the app behind the session cookie. And that the one-tap switch to
+ * a server and back keeps both modes' state.
  */
 @RunWith(AndroidJUnit4::class)
 class AppSmokeTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    /** Nothing listens on the discard port: a server that never answers. */
+    private val deadServer = "http://127.0.0.1:9"
+
+    /** The phone mode, as an install past its first screen has it (a fresh one would show that screen). */
+    @Before
+    fun onThePhone() {
+        ModeStore(context).save(AppConfig(mode = AppMode.ON_PHONE, serverAddress = deadServer))
+    }
 
     private fun call(ep: Endpoint, method: String, path: String, body: String? = null): Pair<Int, String> {
         val conn = URL(ep.baseUrl + path).openConnection() as HttpURLConnection
@@ -104,6 +118,30 @@ class AppSmokeTest {
             }
             assertTrue("the crashed WebView was never replaced", replaced)
             assertTrue("app didn't recover", awaitFooter(scenario).contains("Stored on this device"))
+        }
+    }
+
+    @Test
+    fun switchingToAServerAndBackKeepsBothModesState() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            assertTrue("app never rendered", awaitFooter(scenario).contains("Stored on this device"))
+
+            scenario.onActivity { it.switchTo(AppMode.REMOTE) }
+            var url = ""
+            val deadline = System.currentTimeMillis() + 15_000
+            while (!url.startsWith(deadServer) && System.currentTimeMillis() < deadline) {
+                scenario.onActivity { url = it.webViewForTest.url ?: "" }
+                if (!url.startsWith(deadServer)) Thread.sleep(100)
+            }
+            assertTrue("the web view went to $url", url.startsWith(deadServer))
+            assertEquals(AppMode.REMOTE, ModeStore(context).load().mode)
+
+            scenario.onActivity { it.switchTo(AppMode.ON_PHONE) }
+            assertTrue("didn't come back to the phone", awaitFooter(scenario).contains("Stored on this device"))
+            val saved = ModeStore(context).load()
+            assertEquals(AppMode.ON_PHONE, saved.mode)
+            assertEquals("the server address was kept", deadServer, saved.serverAddress)
+            assertTrue("the engine's data was kept", File(context.filesDir, "engine/countroster.sqlite").exists())
         }
     }
 

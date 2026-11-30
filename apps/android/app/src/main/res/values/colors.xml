@@ -3,4 +3,23 @@
     <!-- The PWA's theme_color / background_color. -->
     <color name="countroster_ink">#1F2933</color>
     <color name="ic_launcher_background">#1F2933</color>
+
+    <!-- The web client's tokens (apps/web/src/styles.css), light; values-night
+         has the dark ones. The first screen is drawn with these. -->
+    <color name="countroster_bg">#FAFAFA</color>
+    <color name="countroster_surface">#FFFFFF</color>
+    <color name="countroster_text">#1A1A1A</color>
+    <color name="countroster_muted">#6B7280</color>
+    <color name="countroster_border">#E5E7EB</color>
+    <color name="countroster_primary">#4ECDC4</color>
+    <color name="countroster_primary_ink">#06403B</color>
+    <color name="countroster_danger">#EF4444</color>
+    <!-- The selected card: the primary at a low tint over the surface. -->
+    <color name="countroster_selected">#EAF8F7</color>
+
+    <!-- The mode strip above the page: the app's ink, which the status bar
+         above it shares, so the two read as one band. -->
+    <color name="strip_bg">#1F2933</color>
+    <color name="strip_text">#D4DEDD</color>
+    <color name="strip_action">#4ECDC4</color>
 </resources>

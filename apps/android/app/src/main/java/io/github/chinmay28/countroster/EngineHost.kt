@@ -58,14 +58,25 @@ class EngineHost private constructor(private val app: Context) {
         worker.submit<Endpoint> { ensureRunning() }.get(timeoutSeconds, TimeUnit.SECONDS)
 
     /**
-     * Replace the engine — after a timezone change, since its zone is fixed
-     * at launch (swapping it under running requests would race).
+     * Replace a running engine — after a timezone change, since its zone is
+     * fixed at launch (swapping it under running requests would race). With
+     * none running (the app is on a server) there is nothing to replace: the
+     * next start picks up the new zone anyway.
      */
     fun restart() {
         worker.execute {
+            if (process == null) return@execute
             stopLocked()
             runCatching { ensureRunning() }.onFailure { Log.e(TAG, "engine restart failed", it) }
         }
+    }
+
+    /**
+     * Stop the engine — the app switched to a server. Its data directory is
+     * left exactly as it is; switching back starts a new engine over it.
+     */
+    fun stop() {
+        worker.execute { stopLocked() }
     }
 
     /** New DNS servers for the active network: remembered for the next launch, pushed to a running engine. */
@@ -85,7 +96,7 @@ class EngineHost private constructor(private val app: Context) {
         if (current != null && process?.isAlive == true) return current
         stopLocked()
 
-        val dataDir = File(app.filesDir, "engine").apply { mkdirs() }
+        val dataDir = File(app.filesDir, ModeStore.ENGINE_DIR).apply { mkdirs() }
         val command = EngineCommand(
             binary = File(app.applicationInfo.nativeLibraryDir, EngineCommand.BINARY_NAME).path,
             dataDir = dataDir.path,

@@ -2,5 +2,34 @@
 <resources>
     <string name="app_name">CountRoster</string>
     <string name="engine_failed">CountRoster couldn’t start its database engine.</string>
+    <string name="server_failed">Couldn’t reach %1$s.</string>
     <string name="retry">Try again</string>
+
+    <!-- The first screen -->
+    <string name="tagline">Track anything</string>
+    <string name="setup_intro">Where should your trackers live? You can switch at any time, from the bar above the page or by long-pressing the app’s icon; neither choice touches the other’s data.</string>
+    <string name="setup_remote_title">Connect to a server</string>
+    <string name="setup_remote_body">Use a CountRoster server on your network: one set of trackers, shared with every browser and phone that uses it.</string>
+    <string name="setup_address">Server address</string>
+    <string name="setup_address_example">pi.local or https://countroster.example.com</string>
+    <string name="setup_address_hint">A name with no http:// or port means http on CountRoster’s port, 8787.</string>
+    <string name="setup_phone_title">Run on this phone</string>
+    <string name="setup_phone_body">CountRoster runs here, with its data on this phone. Every feature, including cloud backup and Data → Sync to a server.</string>
+    <string name="setup_phone_unavailable">CountRoster can’t run on this phone’s processor; connect to a server instead.</string>
+    <string name="setup_continue">Continue</string>
+    <string name="setup_version">CountRoster v%1$s</string>
+    <string name="dev_badge">Show the developer badge</string>
+    <string name="dev_badge_full">Built by CM Hegday — 0x434d</string>
+    <string name="dev_handle">github.com/chinmay28</string>
+
+    <!-- The mode strip and the launcher shortcut -->
+    <string name="strip_on_phone">On this phone</string>
+    <string name="strip_server">Server · %1$s</string>
+    <string name="strip_change">Change where CountRoster runs</string>
+    <string name="switch_to_phone">Switch to this phone</string>
+    <string name="switch_to_server">Switch to %1$s</string>
+    <string name="switch_to_new_server">Connect to a server</string>
+    <string name="shortcut_phone_short">This phone</string>
+    <string name="shortcut_new_server_short">Server</string>
+    <string name="switch_unavailable">CountRoster can’t run on this phone.</string>
 </resources>

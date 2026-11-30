@@ -1,12 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The WebView loads the on-device engine over plain http on loopback, which
-  needs an explicit cleartext exception. Nothing else gets one: in sync mode
-  the *engine* (a Go process, outside this policy) talks to the server, so an
-  http server on a LAN or tailnet still works.
+  Plain http is allowed because both modes need it. "Run on this phone" loads
+  the on-device engine over loopback, and "Connect to a server" loads a
+  CountRoster server on a LAN or tailnet, which is usually plain http on a
+  private address (the server has no auth by design and no certificate it
+  could get). The web view only ever navigates to that one origin; every
+  other link opens in the browser. A server behind TLS with a certificate
+  from a private CA works once that CA is installed on the phone, which is
+  why user certificates are trusted as well as the system's.
 -->
-<network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-    </domain-config>
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration,AcceptsUserCertificates">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>

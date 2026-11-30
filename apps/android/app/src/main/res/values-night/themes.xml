@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CountRoster.Setup" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/countroster_bg</item>
+        <item name="android:colorBackground">@color/countroster_bg</item>
+        <item name="android:colorAccent">@color/countroster_primary</item>
+        <item name="android:colorPrimary">@color/countroster_primary</item>
+        <item name="android:textColorPrimary">@color/countroster_text</item>
+        <item name="android:textColorSecondary">@color/countroster_muted</item>
+        <item name="android:textColorHint">@color/countroster_muted</item>
+    </style>
+</resources>
