@@ -14,6 +14,17 @@ push to `main` is not a release. A `v*` tag (or a `release/v*` branch) works
 too. A heading must name the tag exactly — the workflow refuses to publish a tag
 that isn't the version its commit builds, or one this file doesn't name.
 
+## v2026.12.128 — two modes on Android, one tap apart
+
+- **Android: two modes, one tap apart.** A two-card first screen (SAND
+  Vault's, in CountRoster's colours) offers **Connect to a server** — the
+  server's own web client in a web view locked to its origin — beside **Run
+  on this phone**, the on-device engine exactly as before (Sync included).
+  Existing installs skip the screen and stay on the phone. A one-line strip
+  above the page and a launcher shortcut ("Switch to this phone" / "Switch
+  to pi.local") flip between the two; each keeps its own data, and a switch
+  moves or deletes nothing.
+
 ## v2026.11.127 — the Android app, attached
 
 **Downloads:** `countroster-linux-arm64` (the server, `.sha256` beside it) and

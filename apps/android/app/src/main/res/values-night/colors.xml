@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- styles.css under prefers-color-scheme: dark. -->
+    <color name="countroster_bg">#18181B</color>
+    <color name="countroster_surface">#232327</color>
+    <color name="countroster_text">#F4F4F5</color>
+    <color name="countroster_muted">#A1A1AA</color>
+    <color name="countroster_border">#3F3F46</color>
+    <color name="countroster_selected">#1E3533</color>
+
+    <color name="strip_bg">#18181B</color>
+    <color name="strip_text">#A1A1AA</color>
+</resources>

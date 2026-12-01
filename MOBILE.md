@@ -25,6 +25,25 @@ Goals, all met:
 Non-goals for v1: offline writes while synced (§11), merging two non-empty
 datasets (§6.3), auth (sync inherits the server's trusted-network model).
 
+### 1.1 Two modes, one tap apart
+
+Everything below describes **Run on this phone**, the engine. The app has a
+second mode, **Connect to a server**: a thin client that shows a server's
+own web client in the WebView, locked to that server's origin, with nothing
+running on the phone. A two-card first screen (SAND Vault's) picks one on a
+fresh install; an upgrade that already has engine data skips it and stays on
+the phone. A one-line strip above the page, and a launcher shortcut, switch
+between them in one tap. Each mode keeps its own state (the server address;
+the engine's data directory) and a switch touches neither: leaving the phone
+stops the engine, coming back starts it over the same data. The decisions
+are plain Kotlin in `apps/android/core` (`ModeSwitch`), JVM-tested; see
+[`apps/android/README.md`](./apps/android/README.md#modes-and-switching).
+
+The thin client is not the engine's sync mode: in sync mode the engine
+proxies `/api` to a server and keeps the engine's extras (the Data page's
+Sync section, the safety bundles); the thin client is the server's page,
+exactly as a browser would show it.
+
 ## 2. A server in your pocket
 
 ```
@@ -114,7 +133,8 @@ The cost of a cgo-free binary on Android is two OS gaps, both closed (§9).
 |---|---|
 | `engine/EngineCommand`, `ReadyLine`, `EngineProcess`, `EngineClient` | The launcher contract, plus the shell's own bearer-authenticated calls. Pure JVM, unit tested. |
 | `EngineHost` | Owns the engine process. It starts it on first use, restarts it on a timezone change or after a crash, and notifies the UI of each new port and secret. |
-| `MainActivity` | The WebView, kept on the engine's origin (other links open in the browser). Also handles file picking, edge-to-edge insets and back. |
+| `SetupActivity`, `ModeStore`, `ModeShortcut` | The first screen, the remembered mode and server address, and the launcher's switch shortcut (§1.1). The rules are in `:core` (`ModeSwitch`, `Origin`). |
+| `MainActivity` | The mode strip and the WebView, kept on the current mode's origin — the engine's, or the server's (other links open in the browser). Also handles the switch, file picking, edge-to-edge insets and back. |
 | `bridge/*` | `window.CountRosterNative` (§4) and the quick-log shortcuts. |
 | `DnsWatcher` | Pushes the default network's DNS servers to the engine. |
 | `CloudBackupWorker` | An hourly WorkManager tick, so scheduled cloud backups run with the app closed. |

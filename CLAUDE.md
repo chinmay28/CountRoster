@@ -8,7 +8,7 @@ CountRoster is an "anything tracker" (habits, meds, symptoms, spending, moods). 
 
 - `server/` — the **Go** backend: domain layer (schema, services, aggregations, backup) + REST API over a `modernc.org/sqlite` file. Compiles to **one static binary** that also serves the PWA. This SQLite file is the single shared source of truth.
 - `apps/web` (`@countroster/web`) — a mobile-friendly, installable **PWA** (Vite + React) that talks to the server over HTTP and behaves like an app.
-- `apps/android` — the **Android app**: a thin Kotlin shell whose WebView shows the same web client, served by an **on-device engine** (`server/cmd/engine`, the server's own Go code as a child process). Local data by default; **Sync** proxies `/api` to a server. See `MOBILE.md`.
+- `apps/android` — the **Android app**: a thin Kotlin shell whose WebView shows the same web client, in one of two modes picked on a two-card first screen and switched in one tap: **Run on this phone** — served by an **on-device engine** (`server/cmd/engine`, the server's own Go code as a child process; local data by default, **Sync** proxies `/api` to a server) — or **Connect to a server**, a thin client showing a server's own web client. See `MOBILE.md` and `apps/android/README.md`.
 - `packages/core` (`@countroster/core`) — the *original* TypeScript domain layer, now retained **only** as the web client's type source and in-memory test double. It is not the production path.
 
 > **History:** this project began *local-first* (per-device SQLite; Expo shells), pivoted to client-server on Node/Express/TypeScript, and was then **rewritten in Go** with zero contract changes — the REST API, SQL schema, on-disk SQLite file, and backup format are bit-compatible with the TS implementation, and the UI didn't change at all. Parts of `DESIGN.md`/`DEPLOYMENT.md` describe the older eras — they're marked where superseded. There is **no auth** by design: the server runs on a trusted network (LAN/Tailscale/VPN).
@@ -34,7 +34,7 @@ go test ./...        # the authoritative domain + API suites
 go build ./...       # compile check
 ```
 
-Android (needs JDK 17+ and the Android SDK; no NDK): `scripts/build-android.sh [gradle tasks]` — builds the native web bundle, cross-compiles the engine into `apps/android/app/src/main/jniLibs/`, then runs Gradle (default `assembleDebug`). JVM tests: `testDebugUnitTest`; CI (`.github/workflows/android.yml`) also runs instrumented tests on an emulator.
+Android (needs JDK 17+ and the Android SDK; no NDK): `scripts/build-android.sh [gradle tasks]` — builds the native web bundle, cross-compiles the engine into `apps/android/app/src/main/jniLibs/`, then runs Gradle (default `assembleDebug`). JVM tests: `:core:test` (the mode rules; `cd apps/android && ./gradlew --no-daemon -PcoreOnly :core:test` needs no SDK, Go or Node) and `:app:testDebugUnitTest`; CI (`.github/workflows/android.yml`) also runs `:app:lintDebug` and instrumented tests on an emulator.
 
 Run the app in development (two processes; **build core first** so the web client's imported types exist):
 
@@ -200,6 +200,15 @@ The Android app execs `cmd/engine` (packaged as `jniLibs/<abi>/libcountroster_en
 - The native bridge is `window.CountRosterNative` (`apps/web/src/lib/platform.ts`, `apps/android/.../bridge/`): synchronous `capabilities()`, async `postMessage` RPC — keep it async so an iOS host can implement it.
 
 The web client renders mobile-only UI (Sync settings, home-screen pin) only when `/_engine/status` or the bridge answers, so the PWA is unaffected. The engine embeds the `vite build --mode native` bundle (no service worker).
+
+### The app's two modes (`apps/android`)
+
+Separate from the engine's local/sync switch above: the *app* runs either the engine (**Run on this phone**, everything above) or a thin client (**Connect to a server**: the server's own web client, in the WebView, nothing running on the phone). A two-card first screen (`SetupActivity`, after SAND Vault's) picks one on a fresh install; an install that already has engine data skips it and stays on the phone. A strip above the page and a dynamic launcher shortcut switch in one tap. Rules:
+
+- **Decisions live in `:core`** (`apps/android/core`, plain Kotlin, no Android imports, JVM-tested): `ModeSwitch` (where a launch goes, what a switch does from each state, the strip/shortcut target), `Origin` (address parsing; a bare host means port 8787), `DevFlash` (the badge timeline, tested against `styles.css`). `:app` is glue. **No domain logic in Kotlin** — the phone mode is the Go engine, not a port.
+- **Switching moves no data.** The server address lives in the app's preferences (`ModeStore`), the engine's data in `files/engine`; a switch touches neither. Leaving the phone stops the engine, coming back starts it; the cloud-backup worker does nothing while on a server. With no address, the switch opens the first screen and saves nothing until Continue.
+- **The thin client is origin-locked**: the WebView navigates only within the server's scheme/host/port, everything else opens in the browser, and the bridge answers only that page. `network_security_config.xml` allows cleartext because LAN servers are plain http.
+- The server has no discovery responder, so the address is typed; adding one would be a server change (keep it additive).
 
 ### Aggregations
 

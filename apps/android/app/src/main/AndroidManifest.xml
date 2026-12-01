@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Sync mode talks to a CountRoster server; local mode needs neither. -->
+    <!-- "Connect to a server", and the engine's sync mode, talk to a
+         CountRoster server; the engine on its own needs neither. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- To hand the engine the active network's DNS servers. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -33,5 +34,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The two-card first screen; also where the server address is changed. -->
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:theme="@style/Theme.CountRoster.Setup"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

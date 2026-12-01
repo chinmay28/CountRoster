@@ -6,4 +6,16 @@
         <item name="android:windowBackground">@color/countroster_ink</item>
         <item name="android:colorBackground">@color/countroster_ink</item>
     </style>
+
+    <!-- The first screen: the web client's own page colours, light or dark
+         with the system (values-night). -->
+    <style name="Theme.CountRoster.Setup" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/countroster_bg</item>
+        <item name="android:colorBackground">@color/countroster_bg</item>
+        <item name="android:colorAccent">@color/countroster_primary</item>
+        <item name="android:colorPrimary">@color/countroster_primary</item>
+        <item name="android:textColorPrimary">@color/countroster_text</item>
+        <item name="android:textColorSecondary">@color/countroster_muted</item>
+        <item name="android:textColorHint">@color/countroster_muted</item>
+    </style>
 </resources>
