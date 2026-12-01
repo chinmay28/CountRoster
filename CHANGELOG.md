@@ -14,7 +14,7 @@ push to `main` is not a release. A `v*` tag (or a `release/v*` branch) works
 too. A heading must name the tag exactly — the workflow refuses to publish a tag
 that isn't the version its commit builds, or one this file doesn't name.
 
-## Unreleased
+## v2026.12.128 — two modes on Android, one tap apart
 
 - **Android: two modes, one tap apart.** A two-card first screen (SAND
   Vault's, in CountRoster's colours) offers **Connect to a server** — the
