@@ -4,21 +4,31 @@ import type { Tracker, Entry, BucketPeriod } from '@countroster/core';
 import { useCore } from '../app/CoreContext.tsx';
 import { useAsync } from '../app/useAsync.ts';
 import { formatValue, formatDateTime } from '../lib/format.ts';
-import { lastNBuckets } from '../lib/range.ts';
+import { bucketPage, bucketSpanLabel, PERIOD_NOUN } from '../lib/range.ts';
 import { PlotFigure } from './PlotFigure.tsx';
 
-/** How many buckets to show per period, and the toggle label. */
+/**
+ * How many buckets one page of the chart shows per period, and the toggle
+ * label: two weeks of days, a quarter of weeks, a year of months, a decade of
+ * years. Older history is a page back (see `bucketPage`).
+ */
 const PERIODS: { period: BucketPeriod; label: string; count: number }[] = [
   { period: 'day', label: 'Day', count: 14 },
-  { period: 'week', label: 'Week', count: 8 },
-  { period: 'month', label: 'Month', count: 6 },
-  { period: 'year', label: 'Year', count: 5 },
+  { period: 'week', label: 'Week', count: 12 },
+  { period: 'month', label: 'Month', count: 12 },
+  { period: 'year', label: 'Year', count: 10 },
 ];
 
 interface StatsPanelProps {
   tracker: Tracker;
   /** Bump to re-fetch after a log/edit elsewhere on the page. */
   refreshKey: number;
+  /**
+   * When the tracker's first entry occurred. It bounds the bucketed chart:
+   * paging back stops at the page holding it, and the buckets before it are
+   * left off rather than drawn as a run of empty bars.
+   */
+  earliest?: string | undefined;
 }
 
 /**
@@ -27,29 +37,41 @@ interface StatsPanelProps {
  * tracker gets a zoomable line of its raw readings over time — periods don't
  * apply to point-in-time levels.
  */
-export function StatsPanel({ tracker, refreshKey }: StatsPanelProps) {
+export function StatsPanel({ tracker, refreshKey, earliest }: StatsPanelProps) {
   return tracker.is_snapshot === 1 ? (
     <SnapshotStats tracker={tracker} refreshKey={refreshKey} />
   ) : (
-    <BucketedStats tracker={tracker} refreshKey={refreshKey} />
+    <BucketedStats tracker={tracker} refreshKey={refreshKey} earliest={earliest} />
   );
 }
 
 /** Bucketed totals for an ordinary tracker: streak, target, bar chart. */
-function BucketedStats({ tracker, refreshKey }: StatsPanelProps) {
+function BucketedStats({ tracker, refreshKey, earliest }: StatsPanelProps) {
   const core = useCore();
   const [period, setPeriod] = useState<BucketPeriod>('day');
   const count = PERIODS.find((p) => p.period === period)!.count;
+  // How many pages of `count` buckets back the chart is looking; 0 ends with
+  // the bucket in progress. "Two pages back" is about one tracker's history.
+  const [pagesBack, setPagesBack] = useState(0);
+  useEffect(() => setPagesBack(0), [tracker.id]);
+
+  const range = bucketPage(period, count, pagesBack, tracker);
+  const firstMs = earliest ? new Date(earliest).getTime() : null;
+  // Back stops at the page holding the first entry — before it is nothing.
+  const canGoEarlier = firstMs !== null && firstMs < new Date(range.start).getTime();
 
   const { data, loading, error } = useAsync(async () => {
-    const range = lastNBuckets(period, count, tracker);
     const [buckets, streak, target] = await Promise.all([
       core.stats.bucket(tracker.id, range, period),
       core.stats.streak(tracker.id),
       core.stats.targetProgress(tracker.id),
     ]);
-    return { buckets, streak, target };
-  }, [tracker.id, period, count, refreshKey]);
+    // "Up to" a page: the buckets that ended before the first entry say
+    // nothing, so a young tracker's chart starts where its data does.
+    const shown =
+      firstMs === null ? buckets : buckets.filter((b) => new Date(b.end).getTime() > firstMs);
+    return { buckets: shown, streak, target };
+  }, [tracker.id, period, count, pagesBack, earliest, refreshKey]);
 
   // The streak only makes sense for daily logging. For coarser periods,
   // summarize the bucket totals (mean / median / range) instead.
@@ -66,7 +88,10 @@ function BucketedStats({ tracker, refreshKey }: StatsPanelProps) {
               type="button"
               className={`btn btn--small${p.period === period ? ' btn--active' : ''}`}
               aria-pressed={p.period === period}
-              onClick={() => setPeriod(p.period)}
+              onClick={() => {
+                setPeriod(p.period);
+                setPagesBack(0);
+              }}
             >
               {p.label}
             </button>
@@ -109,6 +134,42 @@ function BucketedStats({ tracker, refreshKey }: StatsPanelProps) {
             buckets={data.buckets}
             period={period}
           />
+
+          {/* Shown whenever there is somewhere to go — and it names the span
+              on screen, which twelve bare month labels don't. */}
+          {(canGoEarlier || pagesBack > 0) && (
+            <div className="periods__nav">
+              <button
+                type="button"
+                className="btn btn--small periods__nav-step"
+                onClick={() => setPagesBack((n) => n + 1)}
+                disabled={!canGoEarlier}
+                aria-label={`Earlier ${PERIOD_NOUN[period]}s`}
+                title={`Earlier ${PERIOD_NOUN[period]}s`}
+              >
+                <span aria-hidden="true">‹</span>
+              </button>
+              <span className="periods__nav-label">
+                {data.buckets.length > 0
+                  ? bucketSpanLabel(
+                      data.buckets[0]!.start,
+                      data.buckets[data.buckets.length - 1]!.start,
+                      period,
+                    )
+                  : ''}
+              </span>
+              <button
+                type="button"
+                className="btn btn--small periods__nav-step"
+                onClick={() => setPagesBack((n) => Math.max(0, n - 1))}
+                disabled={pagesBack === 0}
+                aria-label={`Later ${PERIOD_NOUN[period]}s`}
+                title={`Later ${PERIOD_NOUN[period]}s`}
+              >
+                <span aria-hidden="true">›</span>
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>

@@ -445,3 +445,56 @@ export function lastNBuckets(
   }
   return { start: toLocalISO(start), end: toLocalISO(end) };
 }
+
+/**
+ * One page of a chart's history: the [start, end) range covering `count`
+ * consecutive buckets, `pagesBack` whole pages before the page that ends with
+ * the in-progress bucket. Page 0 is exactly `lastNBuckets(period, count)`;
+ * page 1 is the `count` buckets before that, and so on — pages never overlap
+ * and never skip a bucket, so stepping back walks the whole history.
+ */
+export function bucketPage(
+  period: BucketPeriod,
+  count: number,
+  pagesBack = 0,
+  window: PeriodWindow = {},
+  now: Date = new Date(),
+): Required<TimeRange> {
+  let last = bucketStart(now, period, window);
+  for (let i = 0; i < pagesBack * count; i++) {
+    last = bucketStart(new Date(last.getTime() - 1), period, window);
+  }
+  return lastNBuckets(period, count, window, last);
+}
+
+/**
+ * Caption for a run of buckets, from the first bucket's start to the last
+ * one's: "Jan 2026 – Dec 2026", "Nov 29 – Dec 12, 2026", "2017 – 2026". A
+ * single bucket is named once.
+ */
+export function bucketSpanLabel(
+  firstStart: string,
+  lastStart: string,
+  period: BucketPeriod,
+): string {
+  const a = new Date(firstStart);
+  const b = new Date(lastStart);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return '';
+  const fmt = (d: Date, withYear: boolean): string => {
+    switch (period) {
+      case 'year':
+        return String(d.getFullYear());
+      case 'month':
+        return d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+      default:
+        return d.toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          ...(withYear ? { year: 'numeric' as const } : {}),
+        });
+    }
+  };
+  if (a.getTime() === b.getTime()) return fmt(b, true);
+  // Days and weeks name the year once when both ends share it.
+  return `${fmt(a, a.getFullYear() !== b.getFullYear())} – ${fmt(b, true)}`;
+}
