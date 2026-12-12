@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { nativeBridge } from './platform.ts';
+import { announceModeControls, nativeBridge } from './platform.ts';
 import { downloadBackup } from '../api/client.ts';
 
 /**
@@ -61,6 +61,27 @@ describe('nativeBridge', () => {
     const bridge = nativeBridge()!;
     await expect(bridge.saveUrl('/a', 'b')).rejects.toThrow('No space left');
     await expect(bridge.pinShortcut({ id: 'x', name: 'y', color: 'z' })).rejects.toThrow();
+  });
+
+  it('reads the app’s mode from the JSON text the host answers with', async () => {
+    installHost(['appMode'], () => [true, '{"current":"On this phone","switchTo":null}']);
+    expect(await nativeBridge()!.appMode()).toEqual({ current: 'On this phone', switchTo: null });
+  });
+
+  it('rejects a mode answer that names no mode', async () => {
+    installHost(['appMode'], () => [true, '{}']);
+    await expect(nativeBridge()!.appMode()).rejects.toThrow();
+  });
+
+  it('announces the mode controls only to an app that knows about them', () => {
+    announceModeControls(); // a plain browser: nothing to tell
+    const old = installHost(['saveUrl'], () => [true, true]);
+    announceModeControls();
+    expect(old).toEqual([]);
+    delete window.CountRosterNative;
+    const current = installHost(['appMode'], () => [true, '{"current":"x","switchTo":null}']);
+    announceModeControls();
+    expect(current).toEqual([{ method: 'appMode', args: {} }]);
   });
 
   it('survives a host with garbled capabilities', () => {

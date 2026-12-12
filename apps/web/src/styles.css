@@ -3046,3 +3046,14 @@ input.txn__name:focus {
 .periods__chips + .periods__note-body {
   margin-top: 0.3rem;
 }
+
+/* Data → About, inside the mobile app: which mode it runs in, and the switch. */
+.about__mode {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.about__mode h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}

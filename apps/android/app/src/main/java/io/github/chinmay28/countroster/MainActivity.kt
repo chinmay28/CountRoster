@@ -3,9 +3,12 @@ package io.github.chinmay28.countroster
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -34,6 +37,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import io.github.chinmay28.countroster.bridge.AppModeInfo
 import io.github.chinmay28.countroster.bridge.BridgeReply
 import io.github.chinmay28.countroster.bridge.BridgeRequest
 import io.github.chinmay28.countroster.bridge.NativeBridge
@@ -42,6 +46,7 @@ import io.github.chinmay28.countroster.bridge.ShortcutPinner
 import io.github.chinmay28.countroster.core.AppConfig
 import io.github.chinmay28.countroster.core.AppMode
 import io.github.chinmay28.countroster.core.ModeChange
+import io.github.chinmay28.countroster.core.ModeStrip
 import io.github.chinmay28.countroster.core.ModeSwitch
 import io.github.chinmay28.countroster.core.Origin
 import io.github.chinmay28.countroster.core.Start
@@ -54,8 +59,10 @@ import kotlin.concurrent.thread
  * The whole UI: a WebView showing the web client, in one of two modes —
  * served by the on-device engine ("Run on this phone"), or by a CountRoster
  * server elsewhere ("Connect to a server", a thin client locked to that
- * server's origin). A one-line strip above the page names the mode and
- * switches to the other in one tap; [ModeSwitch] decides what a switch does.
+ * server's origin). The page itself names the mode and switches to the other
+ * in one tap (Data → About, over [NativeBridge]); [ModeSwitch] decides what a
+ * switch does. A one-line strip above the page does the same job only when
+ * the page can't ([ModeStrip]): an older server's client, or no page at all.
  * Everything the browser can't do (save a file, pin a shortcut) goes through
  * [NativeBridge] in either mode; everything else is the PWA, unchanged.
  */
@@ -71,6 +78,18 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
     private lateinit var errorDetail: TextView
     private lateinit var stripLabel: TextView
     private lateinit var stripSwitch: TextView
+    private lateinit var strip: View
+
+    /** The page on screen asked for the mode, so it shows the controls itself. */
+    private var pageShowsMode = false
+
+    /** The page finished loading [ModeStrip.GRACE_MS] ago. */
+    private var pageSettled = false
+    private val main = Handler(Looper.getMainLooper())
+    private val settle = Runnable {
+        pageSettled = true
+        refreshStrip()
+    }
     private val engine by lazy { EngineHost.get(this) }
     private val store by lazy { ModeStore(this) }
 
@@ -181,9 +200,10 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
     }
 
     /**
-     * The strip above the page: where the app is now (tap it to change the
-     * server's address, or to see the first screen again) and the one-tap
-     * switch to the other mode. In-flow above the web view, never over it.
+     * The fallback strip above the page: where the app is now (tap it to
+     * change the server's address, or to see the first screen again) and the
+     * one-tap switch to the other mode. In-flow above the web view, never
+     * over it, and shown only while [ModeStrip.visible].
      */
     private fun buildStrip(): View {
         val dp = resources.displayMetrics.density
@@ -211,25 +231,41 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
             setPadding(pad, 0, pad, 0)
             setOnClickListener { config.mode?.let { switchTo(ModeSwitch.other(it)) } }
         }
-        return LinearLayout(this).apply {
+        strip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
             addView(stripLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(stripSwitch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             // Never push the current mode off the strip entirely.
             stripSwitch.maxWidth = (resources.displayMetrics.widthPixels * 0.6f).toInt()
         }
+        return strip
     }
+
+    /** The words for where one tap leads from here, or null with nowhere to go. */
+    private fun switchLabel(): String? =
+        ModeSwitch.target(config, store.canRunHere())?.let { ModeShortcut.targetLabel(this, it) }
 
     private fun refreshStrip() {
         stripLabel.text = ModeShortcut.currentLabel(this, config)
-        val target = ModeSwitch.target(config, store.canRunHere())
+        val target = switchLabel()
         stripSwitch.visibility = if (target == null) View.GONE else View.VISIBLE
-        if (target != null) stripSwitch.text = ModeShortcut.targetLabel(this, target)
+        if (target != null) stripSwitch.text = target
+        val show = ModeStrip.visible(pageShowsMode, errorView.visibility == View.VISIBLE, pageSettled)
+        strip.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    /** A new page is on its way: it has not asked for the mode, and has not settled. */
+    private fun pageChanging() {
+        main.removeCallbacks(settle)
+        pageShowsMode = false
+        pageSettled = false
+        refreshStrip()
     }
 
     /**
-     * One tap to the other mode (the strip, the launcher shortcut). With no
+     * One tap to the other mode (the Data page, the launcher shortcut, the strip). With no
      * server address yet, the first screen asks for one and nothing changes
      * until it is given; Back comes back here, unchanged.
      */
@@ -267,6 +303,7 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
         errorView.visibility = View.GONE
         retryPath = null
         webView.stopLoading()
+        pageChanging()
         // Back must not lead into the other mode's pages: forget them once
         // the new mode's first page is in.
         clearHistoryOnLoad = true
@@ -333,6 +370,7 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
 
     override fun onDestroy() {
         fileChooser?.onReceiveValue(null)
+        main.removeCallbacks(settle)
         if (::webView.isInitialized) webView.destroy()
         super.onDestroy()
     }
@@ -366,6 +404,7 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
         pendingPath = null
         endpoint = ep
         errorView.visibility = View.GONE
+        refreshStrip()
         val cookies = CookieManager.getInstance()
         cookies.setCookie(ep.baseUrl, ep.cookie) {
             cookies.flush()
@@ -379,6 +418,7 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
         pendingPath = null
         server = origin
         errorView.visibility = View.GONE
+        refreshStrip()
         webView.loadUrl(origin.url(path))
     }
 
@@ -403,18 +443,21 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
         // The engine's own last words — what a bug report needs.
         errorDetail.text = generateSequence(cause) { it.cause }.mapNotNull { it.message }.firstOrNull() ?: ""
         errorView.visibility = View.VISIBLE
+        refreshStrip()
     }
 
     private fun showServerError(origin: Origin, detail: String) {
         errorTitle.text = getString(R.string.server_failed, ModeSwitch.serverName(origin))
         errorDetail.text = detail
         errorView.visibility = View.VISIBLE
+        refreshStrip()
     }
 
     private fun retry() {
         val origin = server
         if (origin != null) {
             errorView.visibility = View.GONE
+            refreshStrip()
             webView.loadUrl(origin.url(retryPath ?: "/"))
         } else {
             connect()
@@ -471,11 +514,20 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
             return true
         }
 
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            if (view === webView) pageChanging()
+        }
+
         override fun onPageFinished(view: WebView, url: String?) {
-            if (view === webView && clearHistoryOnLoad && allowed(url)) {
+            if (view !== webView) return
+            if (clearHistoryOnLoad && allowed(url)) {
                 clearHistoryOnLoad = false
                 view.clearHistory()
             }
+            // A page with the mode controls asks for the mode as it starts
+            // (platform.ts); one that hasn't by now never will.
+            main.removeCallbacks(settle)
+            main.postDelayed(settle, ModeStrip.GRACE_MS)
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -576,6 +628,28 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
         val id = request.string("id") ?: return reply(request.id, false, "No tracker.")
         val pinned = ShortcutPinner.pin(this, id, request.string("name") ?: "", request.string("color") ?: "")
         reply(request.id, true, pinned)
+    }
+
+    override fun appMode(request: BridgeRequest) {
+        if (!allowed(webView.url)) return reply(request.id, false, "Not available on this page.")
+        // Only a client that renders the controls asks, so the strip can go.
+        pageShowsMode = true
+        refreshStrip()
+        reply(request.id, true, AppModeInfo.json(ModeShortcut.currentLabel(this, config), switchLabel()))
+    }
+
+    override fun switchMode(request: BridgeRequest) {
+        if (!allowed(webView.url)) return reply(request.id, false, "Not available on this page.")
+        val mode = config.mode ?: return reply(request.id, false, "Nowhere to switch to.")
+        // Answer first: a switch replaces the page that asked.
+        reply(request.id, true, true)
+        switchTo(ModeSwitch.other(mode))
+    }
+
+    override fun openModeSetup(request: BridgeRequest) {
+        if (!allowed(webView.url)) return reply(request.id, false, "Not available on this page.")
+        reply(request.id, true, true)
+        startActivity(SetupActivity.intent(this, config.mode))
     }
 
     override fun reply(id: Int, ok: Boolean, value: Any?) {

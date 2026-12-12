@@ -39,7 +39,26 @@ object BridgeCapabilities {
     const val SAVE_URL = "saveUrl"
     const val PIN_SHORTCUT = "pinShortcut"
 
+    /** Where the app runs now and where one tap would take it; see [AppModeInfo]. */
+    const val APP_MODE = "appMode"
+
+    /** The one-tap switch to the other mode. */
+    const val SWITCH_MODE = "switchMode"
+
+    /** The first screen: pick the mode again, or change the server's address. */
+    const val OPEN_MODE_SETUP = "openModeSetup"
+
     fun json(pinSupported: Boolean): String =
-        listOfNotNull(SAVE_URL, PIN_SHORTCUT.takeIf { pinSupported })
+        listOfNotNull(SAVE_URL, PIN_SHORTCUT.takeIf { pinSupported }, APP_MODE, SWITCH_MODE, OPEN_MODE_SETUP)
             .joinToString(",", "[", "]") { "\"$it\"" }
+}
+
+/**
+ * The answer to `appMode`, as the JSON text platform.ts parses:
+ * `{"current": "On this phone", "switchTo": "Connect to a server"}`. Both are
+ * the words to show; `switchTo` is null when there is nowhere to switch to.
+ */
+object AppModeInfo {
+    fun json(current: String, switchTo: String?): String =
+        JSONObject().put("current", current).put("switchTo", switchTo ?: JSONObject.NULL).toString()
 }

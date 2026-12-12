@@ -32,8 +32,9 @@ second mode, **Connect to a server**: a thin client that shows a server's
 own web client in the WebView, locked to that server's origin, with nothing
 running on the phone. A two-card first screen (SAND Vault's) picks one on a
 fresh install; an upgrade that already has engine data skips it and stays on
-the phone. A one-line strip above the page, and a launcher shortcut, switch
-between them in one tap. Each mode keeps its own state (the server address;
+the phone. Data → About, and a launcher shortcut, switch between them in one
+tap (a strip above the page stands in when the page can't offer it — an older
+server's client, or a server that can't be reached). Each mode keeps its own state (the server address;
 the engine's data directory) and a switch touches neither: leaving the phone
 stops the engine, coming back starts it over the same data. The decisions
 are plain Kotlin in `apps/android/core` (`ModeSwitch`), JVM-tested; see
@@ -134,7 +135,7 @@ The cost of a cgo-free binary on Android is two OS gaps, both closed (§9).
 | `engine/EngineCommand`, `ReadyLine`, `EngineProcess`, `EngineClient` | The launcher contract, plus the shell's own bearer-authenticated calls. Pure JVM, unit tested. |
 | `EngineHost` | Owns the engine process. It starts it on first use, restarts it on a timezone change or after a crash, and notifies the UI of each new port and secret. |
 | `SetupActivity`, `ModeStore`, `ModeShortcut` | The first screen, the remembered mode and server address, and the launcher's switch shortcut (§1.1). The rules are in `:core` (`ModeSwitch`, `Origin`). |
-| `MainActivity` | The mode strip and the WebView, kept on the current mode's origin — the engine's, or the server's (other links open in the browser). Also handles the switch, file picking, edge-to-edge insets and back. |
+| `MainActivity` | The WebView (and the fallback mode strip), kept on the current mode's origin — the engine's, or the server's (other links open in the browser). Also handles the switch, file picking, edge-to-edge insets and back. |
 | `bridge/*` | `window.CountRosterNative` (§4) and the quick-log shortcuts. |
 | `DnsWatcher` | Pushes the default network's DNS servers to the engine. |
 | `CloudBackupWorker` | An hourly WorkManager tick, so scheduled cloud backups run with the app closed. |
@@ -165,7 +166,10 @@ Requests are Promise-based even though Android's `@JavascriptInterface` could
 answer synchronously. iOS message handlers are async, so an async contract
 lets one client serve both hosts. Methods: `saveUrl(path, suggestedName)`
 (the shell downloads from the engine and writes through the system file
-picker; a WebView can't save blobs) and `pinShortcut(id, name, color)`.
+picker; a WebView can't save blobs), `pinShortcut(id, name, color)`, and the
+app's own mode: `appMode()` (the words for where it runs and where one tap
+leads — asking also tells the app this page shows the controls, so it hides
+its strip), `switchMode()` and `openModeSetup()`.
 
 ## 5. Loopback security
 
