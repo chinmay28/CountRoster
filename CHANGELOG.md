@@ -14,6 +14,25 @@ push to `main` is not a release. A `v*` tag (or a `release/v*` branch) works
 too. A heading must name the tag exactly — the workflow refuses to publish a tag
 that isn't the version its commit builds, or one this file doesn't name.
 
+## v2026.12.130 — bulk delete, and a year of trends
+
+**Downloads:** `countroster-linux-arm64` (the server, `.sha256` beside it) and
+**`countroster-android.apk`**, the Android app — the same web client, so
+everything below is in both. **Upgrade the server before the phone app:** a
+synced app from this release refuses an older server (`api_level` 2).
+
+- **Deleting an entry leaves the view alone.** The search, the tab, the page
+  and the scroll position stay as they were; only the entry is gone. Any
+  write used to swap the whole tracker page for "Loading…" and rebuild it.
+- **Bulk delete.** **Select** on the All entries tab turns each row's buttons
+  into a checkbox; **Select all N** takes every match of the current search,
+  across pages, and one confirm deletes them in a single transaction
+  (`POST /api/entries/batch-delete`).
+- **Trends shows a year of months, and pages back.** A page of the chart is
+  now 14 days, 12 weeks, 12 months or 10 years, and a ‹ › row beneath it
+  steps back a page at a time to the first entry. Periods from before the
+  first entry are left off rather than drawn as empty bars.
+
 ## v2026.12.128 — two modes on Android, one tap apart
 
 - **Android: two modes, one tap apart.** A two-card first screen (SAND

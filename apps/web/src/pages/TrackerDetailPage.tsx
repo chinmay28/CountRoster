@@ -348,7 +348,11 @@ export function TrackerDetailPage() {
 
     trends: (
       <Suspense key="trends" fallback={<p className="muted">Loading charts…</p>}>
-        <StatsPanel tracker={tracker} refreshKey={statsKey} />
+        <StatsPanel
+          tracker={tracker}
+          refreshKey={statsKey}
+          earliest={entries[0]?.occurred_at}
+        />
       </Suspense>
     ),
 

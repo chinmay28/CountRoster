@@ -11,6 +11,8 @@ import {
   offsetPeriodRange,
   windowProseLabel,
   lastNBuckets,
+  bucketPage,
+  bucketSpanLabel,
   RESET_PERIOD_LABEL,
 } from './range.ts';
 
@@ -293,6 +295,49 @@ describe('period windows', () => {
     const r = lastNBuckets('year', 2, { year_start_month: 4 }, new Date(2026, 1, 10));
     expect(r.start).toMatch(/^2024-04-01T00:00:00/);
     expect(r.end).toMatch(/^2026-04-01T00:00:00/);
+  });
+
+  it('bucketPage 0 is the last N buckets, in-progress one included', () => {
+    const now = new Date(2026, 11, 12, 9, 0);
+    expect(bucketPage('month', 12, 0, {}, now)).toEqual(lastNBuckets('month', 12, {}, now));
+    const r = bucketPage('month', 12, 0, {}, now);
+    expect(r.start).toMatch(/^2026-01-01T00:00:00/);
+    expect(r.end).toMatch(/^2027-01-01T00:00:00/);
+  });
+
+  it('bucketPage pages tile history without gaps or overlap', () => {
+    const now = new Date(2026, 11, 12, 9, 0);
+    for (const [period, count] of [
+      ['day', 14],
+      ['week', 12],
+      ['month', 12],
+      ['year', 10],
+    ] as const) {
+      const window = { week_start: 1, month_start_day: 8, year_start_month: 4 } as const;
+      for (let page = 0; page < 3; page++) {
+        const newer = bucketPage(period, count, page, window, now);
+        const older = bucketPage(period, count, page + 1, window, now);
+        expect(older.end, `${period} page ${page + 1}`).toBe(newer.start);
+      }
+    }
+    const back = bucketPage('year', 10, 1, {}, now);
+    expect(back.start).toMatch(/^2007-01-01/);
+    expect(back.end).toMatch(/^2017-01-01/);
+  });
+
+  it('bucketSpanLabel names the span once, with the year where it matters', () => {
+    const iso = (y: number, m: number, d: number) => new Date(y, m, d).toISOString();
+    expect(bucketSpanLabel(iso(2026, 0, 1), iso(2026, 11, 1), 'month')).toBe(
+      'Jan 2026 – Dec 2026',
+    );
+    expect(bucketSpanLabel(iso(2017, 0, 1), iso(2026, 0, 1), 'year')).toBe('2017 – 2026');
+    expect(bucketSpanLabel(iso(2026, 10, 29), iso(2026, 11, 12), 'day')).toBe(
+      'Nov 29 – Dec 12, 2026',
+    );
+    expect(bucketSpanLabel(iso(2025, 11, 28), iso(2026, 0, 10), 'day')).toBe(
+      'Dec 28, 2025 – Jan 10, 2026',
+    );
+    expect(bucketSpanLabel(iso(2026, 11, 1), iso(2026, 11, 1), 'month')).toBe('Dec 2026');
   });
 
   it('windowStats measures each window with the tracker\'s own boundaries', () => {
