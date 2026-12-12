@@ -23,6 +23,7 @@ import type {
   TrackerPatch,
   EntryLogInput,
   EntryLogManyInput,
+  EntryDeleteManyInput,
   EntryPatch,
   NoteInput,
   NotePatch,
@@ -152,6 +153,8 @@ export function createApiClient(baseUrl = '/api'): ApiCore {
     get: (id) => getOrNull<Entry>(`/entries/${id}`),
     update: (id, patch: EntryPatch) => request('PATCH', `/entries/${id}`, patch),
     delete: (id) => request('DELETE', `/entries/${id}`),
+    deleteMany: (input: EntryDeleteManyInput) =>
+      request('POST', '/entries/batch-delete', input),
   };
 
   const notes: NoteService = {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -324,6 +324,121 @@ describe('entry pagination and search', () => {
       'zzz',
     );
     expect(await screen.findByText(/No entries match/)).toBeInTheDocument();
+  });
+});
+
+describe('deleting entries', () => {
+  /** 12 entries on May 1..12; the even days carry a "Doordash" note. */
+  async function seed() {
+    const t = await test.createTracker({ name: 'Spend', kind: 'number' });
+    for (let i = 1; i <= 12; i++) {
+      const entry = await test.core.entries.log(t.id, {
+        value: i,
+        occurred_at: `2026-05-${String(i).padStart(2, '0')}T10:00:00.000-07:00`,
+      });
+      await test.core.notes.create({
+        tracker_id: t.id,
+        entry_id: entry.id,
+        body: i % 2 === 0 ? 'Doordash' : 'Groceries',
+      });
+    }
+    return t;
+  }
+  const rows = () => document.querySelectorAll('.entry-list .entry');
+  const values = () =>
+    [...rows()].map((el) => el.querySelector('.entry__value')!.textContent);
+
+  it('keeps the tab, the search and the page after a delete', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      const t = await seed();
+      renderApp(test, `/trackers/${t.id}`);
+      await user.click(await screen.findByRole('tab', { name: 'All entries' }));
+      const search = () => screen.getByRole('searchbox', { name: /search entries by note/i });
+      await user.type(search(), 'Doordash');
+      await waitFor(() => expect(values()).toEqual(['12', '10', '8', '6', '4', '2']));
+
+      await user.click(within(rows()[0] as HTMLElement).getByRole('button', { name: 'Delete' }));
+
+      // One entry fewer — and nothing else about the view has moved.
+      await waitFor(() => expect(values()).toEqual(['10', '8', '6', '4', '2']));
+      expect(search()).toHaveValue('Doordash');
+      expect(screen.getByRole('tab', { name: 'All entries' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(await test.core.entries.forTracker(t.id)).toHaveLength(11);
+
+      // Same for the page of an unfiltered list: 11 left, the oldest alone
+      // on page 2.
+      await user.clear(search());
+      await user.click(screen.getByRole('button', { name: 'Older' }));
+      await waitFor(() => expect(values()).toEqual(['1']));
+      await user.click(within(rows()[0] as HTMLElement).getByRole('button', { name: 'Delete' }));
+      // A page left empty by a delete falls back to the last real one.
+      await waitFor(() => expect(rows()).toHaveLength(10));
+      expect(values()[9]).toBe('2');
+    } finally {
+      confirmSpy.mockRestore();
+    }
+  });
+
+  it('bulk-deletes every match of a search, across pages, after one confirm', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      const t = await seed();
+      renderApp(test, `/trackers/${t.id}`);
+      await user.click(await screen.findByRole('tab', { name: 'All entries' }));
+      const search = screen.getByRole('searchbox', { name: /search entries by note/i });
+      await user.type(search, 'Groceries');
+      await waitFor(() => expect(rows()).toHaveLength(6));
+
+      await user.click(screen.getByRole('button', { name: 'Select' }));
+      // Select mode swaps the per-row buttons for checkboxes.
+      expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete 0' })).toBeDisabled();
+
+      await user.click(screen.getByRole('button', { name: 'Select all 6' }));
+      expect(screen.getByText('6 selected')).toBeInTheDocument();
+      // Unticking one row takes it out of the batch.
+      await user.click(screen.getAllByRole('checkbox')[0]!);
+      expect(screen.getByText('5 selected')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Delete 5' }));
+      expect(confirmSpy).toHaveBeenCalledExactlyOnceWith('Delete 5 entries?');
+
+      // The search still stands; only the unticked match (11) is left in it.
+      await waitFor(() => expect(values()).toEqual(['11']));
+      expect(search).toHaveValue('Groceries');
+      expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument();
+      const left = await test.core.entries.forTracker(t.id);
+      expect(left.map((e) => e.value)).toEqual([2, 4, 6, 8, 10, 11, 12]);
+    } finally {
+      confirmSpy.mockRestore();
+    }
+  });
+
+  it('deletes nothing when the confirm is declined, and keeps the selection', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      const t = await seed();
+      renderApp(test, `/trackers/${t.id}`);
+      await user.click(await screen.findByRole('tab', { name: 'All entries' }));
+      await user.click(await screen.findByRole('button', { name: 'Select' }));
+      await user.click(screen.getByRole('button', { name: 'Select all 12' }));
+      await user.click(screen.getByRole('button', { name: 'Delete 12' }));
+
+      expect(screen.getByText('12 selected')).toBeInTheDocument();
+      expect(await test.core.entries.forTracker(t.id)).toHaveLength(12);
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getAllByRole('button', { name: 'Edit' })).toHaveLength(10);
+    } finally {
+      confirmSpy.mockRestore();
+    }
   });
 });
 

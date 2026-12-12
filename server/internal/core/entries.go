@@ -236,6 +236,38 @@ func (s *EntryService) Delete(id string) error {
 	return s.st.Exec(`DELETE FROM entries WHERE id = ?`, id)
 }
 
+// DeleteMany hard-deletes a batch of entries atomically and reports how many
+// rows went. Like Delete it is idempotent: an id that names no entry (already
+// deleted, say, by another device) is skipped rather than failing the batch,
+// so the count may be lower than the number of ids sent.
+func (s *EntryService) DeleteMany(raw any) (int, error) {
+	entryIDs, err := ParseEntryDeleteMany(raw)
+	if err != nil {
+		return 0, err
+	}
+	placeholders := make([]string, len(entryIDs))
+	params := make([]any, len(entryIDs))
+	for i, id := range entryIDs {
+		placeholders[i] = "?"
+		params[i] = id
+	}
+	in := `(` + strings.Join(placeholders, ", ") + `)`
+
+	deleted := 0
+	err = s.st.Transaction(func(tx storage.Storage) error {
+		rows, err := tx.Query(`SELECT COUNT(*) AS n FROM entries WHERE id IN `+in, params...)
+		if err != nil {
+			return err
+		}
+		deleted = asInt(rows[0].Get("n"))
+		return tx.Exec(`DELETE FROM entries WHERE id IN `+in, params...)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return deleted, nil
+}
+
 func (s *EntryService) Get(id string) (*Entry, error) {
 	rows, err := s.st.Query(`SELECT * FROM entries WHERE id = ?`, id)
 	if err != nil || len(rows) == 0 {

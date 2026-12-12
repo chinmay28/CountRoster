@@ -5,9 +5,11 @@ import type { Entry } from '../schema/tables.js';
 import {
   entryLogInputSchema,
   entryLogManyInputSchema,
+  entryDeleteManyInputSchema,
   entryPatchSchema,
   type EntryLogInput,
   type EntryLogManyInput,
+  type EntryDeleteManyInput,
   type EntryPatch,
 } from '../schema/validators.js';
 import { TrackerNotFoundError } from './trackers.js';
@@ -40,6 +42,11 @@ export interface EntryService {
   logMany(inputs: EntryLogManyInput): Promise<Entry[]>;
   update(id: string, patch: EntryPatch): Promise<Entry>;
   delete(id: string): Promise<void>;
+  /**
+   * Hard-delete a batch of entries atomically. Idempotent like delete(): ids
+   * that name no entry are skipped. Resolves to how many rows were deleted.
+   */
+  deleteMany(input: EntryDeleteManyInput): Promise<{ deleted: number }>;
   get(id: string): Promise<Entry | null>;
   forTracker(trackerId: string, range?: TimeRange): Promise<Entry[]>;
 }
@@ -208,6 +215,20 @@ class EntryServiceImpl implements EntryService {
 
   async delete(id: string): Promise<void> {
     await this.storage.exec(`DELETE FROM entries WHERE id = ?`, [id]);
+  }
+
+  async deleteMany(rawInput: EntryDeleteManyInput): Promise<{ deleted: number }> {
+    const ids = [...new Set(entryDeleteManyInputSchema.parse(rawInput).ids)];
+    const marks = ids.map(() => '?').join(', ');
+    const deleted = await this.storage.transaction(async (tx) => {
+      const rows = await tx.query<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM entries WHERE id IN (${marks})`,
+        ids,
+      );
+      await tx.exec(`DELETE FROM entries WHERE id IN (${marks})`, ids);
+      return rows[0]!.n;
+    });
+    return { deleted };
   }
 
   async get(id: string): Promise<Entry | null> {

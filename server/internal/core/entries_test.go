@@ -190,3 +190,87 @@ func TestTrackerDeleteCascadesEntries(t *testing.T) {
 		t.Error("entries should cascade with the tracker")
 	}
 }
+
+func TestDeleteManyRemovesOnlyTheNamedEntries(t *testing.T) {
+	a := newTestApp(t)
+	tr := mustCreate(t, a, obj("name", "Spend"))
+	other := mustCreate(t, a, obj("name", "Other"))
+	e1 := mustLog(t, a, tr.ID, obj("value", 1))
+	e2 := mustLog(t, a, tr.ID, obj("value", 2))
+	keep := mustLog(t, a, tr.ID, obj("value", 3))
+	e4 := mustLog(t, a, other.ID, obj("value", 4))
+
+	// A repeat and an id that names nothing are skipped, not errors.
+	n, err := a.Entries.DeleteMany(obj("ids", []any{e1.ID, e2.ID, e4.ID, e1.ID, "gone"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 {
+		t.Errorf("deleted = %d, want 3", n)
+	}
+	left, _ := a.Entries.ForTracker(tr.ID, TimeRange{})
+	if !equalStrings(entryIDs(left), []string{keep.ID}) {
+		t.Errorf("left %v, want only %s", entryIDs(left), keep.ID)
+	}
+	if rest, _ := a.Entries.ForTracker(other.ID, TimeRange{}); len(rest) != 0 {
+		t.Errorf("other tracker still has %d entries", len(rest))
+	}
+
+	// Idempotent: the same call again deletes nothing and still succeeds.
+	if n, err := a.Entries.DeleteMany(obj("ids", []any{e1.ID})); err != nil || n != 0 {
+		t.Errorf("repeat delete = %d, %v; want 0, nil", n, err)
+	}
+}
+
+func TestDeleteManyMatchesSingleDeleteSideEffects(t *testing.T) {
+	a := newTestApp(t)
+	tr := mustCreate(t, a, obj("name", "Feeds"))
+	fields := mustSetFields(t, a, tr.ID, []any{obj("name", "Amount", "kind", "number")})
+	e := mustLog(t, a, tr.ID, obj("fields", obj(fields[0].ID, 5)))
+	note, err := a.Notes.Create(obj("tracker_id", tr.ID, "entry_id", e.ID, "body", "kept"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := a.Entries.DeleteMany(obj("ids", []any{e.ID})); err != nil {
+		t.Fatal(err)
+	}
+	// Answers go with the entry; its note survives, unlinked — exactly what
+	// a single Delete does.
+	rows, _ := a.st.Query(`SELECT COUNT(*) AS c FROM entry_field_values WHERE entry_id = ?`, e.ID)
+	if asInt(rows[0].Get("c")) != 0 {
+		t.Error("field answers should cascade with the entry")
+	}
+	rows, _ = a.st.Query(`SELECT entry_id FROM notes WHERE id = ?`, note.ID)
+	if len(rows) != 1 || rows[0].Get("entry_id") != nil {
+		t.Errorf("note should survive unlinked, got %v", rows)
+	}
+}
+
+func TestDeleteManyValidatesItsBody(t *testing.T) {
+	a := newTestApp(t)
+	tr := mustCreate(t, a, obj("name", "X"))
+	e := mustLog(t, a, tr.ID, nil)
+
+	tooMany := make([]any, 501)
+	for i := range tooMany {
+		tooMany[i] = "id"
+	}
+	for name, body := range map[string]any{
+		"not an object": []any{e.ID},
+		"missing ids":   obj(),
+		"ids not array": obj("ids", e.ID),
+		"empty":         obj("ids", []any{}),
+		"too many":      obj("ids", tooMany),
+		"non-string id": obj("ids", []any{e.ID, 7}),
+		"blank id":      obj("ids", []any{e.ID, ""}),
+	} {
+		if _, err := a.Entries.DeleteMany(body); !isValidationErr(err) {
+			t.Errorf("%s: expected validation error, got %v", name, err)
+		}
+	}
+	// A rejected body deletes nothing, even when it also names a real entry.
+	if left, _ := a.Entries.ForTracker(tr.ID, TimeRange{}); len(left) != 1 {
+		t.Errorf("rejected batches must not delete; %d entries left", len(left))
+	}
+}
