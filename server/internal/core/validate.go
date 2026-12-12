@@ -672,6 +672,50 @@ func ParseEntryLogInput(v any) (*EntryLogInput, error) {
 	return &in, nil
 }
 
+// ParseEntryDeleteMany validates a batch-delete body, `{"ids": [...]}`: 1..500
+// non-empty entry ids (the same cap as a batch log, well under SQLite's
+// bound-parameter limit). Repeats are collapsed, first occurrence wins.
+func ParseEntryDeleteMany(v any) ([]string, error) {
+	m, ok := asObject(v)
+	if !ok {
+		return nil, &ValidationError{Issues: []Issue{{Code: "invalid_type", Path: []any{}, Message: "Expected object"}}}
+	}
+	c := &vctx{}
+	raw, present := m["ids"]
+	arr, ok := raw.([]any)
+	switch {
+	case !present:
+		c.add("invalid_type", "Required", "ids")
+	case !ok:
+		c.add("invalid_type", "Expected array", "ids")
+	case len(arr) < 1:
+		c.add("too_small", "Array must contain at least 1 element(s)", "ids")
+	case len(arr) > 500:
+		c.add("too_big", "Array must contain at most 500 element(s)", "ids")
+	}
+	seen := map[string]bool{}
+	var out []string
+	for i, item := range arr {
+		id, ok := item.(string)
+		if !ok {
+			c.add("invalid_type", "Expected string", "ids", i)
+			continue
+		}
+		if id == "" {
+			c.add("too_small", "String must contain at least 1 character(s)", "ids", i)
+			continue
+		}
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	if err := c.err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ParseEntryLogMany validates a batch-log body: 1..500 items, each an entry
 // log targeted at a tracker.
 func ParseEntryLogMany(v any) ([]EntryLogItem, error) {

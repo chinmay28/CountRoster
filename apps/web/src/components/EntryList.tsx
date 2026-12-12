@@ -29,10 +29,16 @@ interface EntryListProps {
 /** How many entries are shown per page. */
 const PAGE_SIZE = 10;
 
+/** The server's cap on one batch delete; a larger selection goes in chunks. */
+const DELETE_BATCH = 500;
+
 /** Recent entries with a single inline edit (value, backdate, and the one note
  * describing the entry) and delete. The entry's note is shown right beneath it.
  * The list is paginated (newest first) and searchable by the note attached to
- * an entry. */
+ * an entry. "Select" swaps the per-row buttons for checkboxes so a whole set —
+ * every match of a search, say — can be deleted in one go; the selection
+ * survives paging and a change of search, and the count always says how many
+ * entries the delete will take. */
 export function EntryList({
   tracker,
   entries,
@@ -43,6 +49,11 @@ export function EntryList({
 }: EntryListProps) {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
+  // Ids picked for a bulk delete; null while the list isn't in select mode.
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const core = useCore();
 
   // Newest first, then narrowed to entries whose linked note — or whose
   // custom-field answers — match the search, so "bottle" finds the feeds
@@ -66,6 +77,60 @@ export function EntryList({
   const current = Math.min(page, pageCount - 1);
   const visible = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
 
+  // Only what is still in the list counts: an entry another device deleted
+  // while this one was choosing drops out of the selection with it.
+  const chosen = useMemo(
+    () => (selected ? entries.filter((e) => selected.has(e.id)).map((e) => e.id) : []),
+    [entries, selected],
+  );
+  const allMatchingChosen =
+    filtered.length > 0 && filtered.every((e) => selected?.has(e.id));
+
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  /** Add every entry the search matches — across all pages — or drop them. */
+  function toggleAllMatching() {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const e of filtered) {
+        if (allMatchingChosen) next.delete(e.id);
+        else next.add(e.id);
+      }
+      return next;
+    });
+  }
+
+  function stopSelecting() {
+    setSelected(null);
+    setDeleteError(null);
+  }
+
+  async function deleteChosen() {
+    const n = chosen.length;
+    if (n === 0) return;
+    if (!confirm(n === 1 ? 'Delete this entry?' : `Delete ${n} entries?`)) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      for (let i = 0; i < n; i += DELETE_BATCH) {
+        await core.entries.deleteMany({ ids: chosen.slice(i, i + DELETE_BATCH) });
+      }
+      setSelected(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDeleting(false);
+      // Even a failed run may have deleted earlier chunks.
+      onChanged();
+    }
+  }
+
   if (entries.length === 0) {
     return <p className="muted">No entries yet.</p>;
   }
@@ -86,6 +151,46 @@ export function EntryList({
         }}
       />
 
+      {!readOnly &&
+        (selected === null ? (
+          <div className="entry-browser__bulk">
+            <button type="button" className="btn btn--small" onClick={() => setSelected(new Set())}>
+              Select
+            </button>
+          </div>
+        ) : (
+          <div className="entry-browser__bulk" role="group" aria-label="Bulk actions">
+            <span className="entry-browser__count" aria-live="polite">
+              {chosen.length} selected
+            </span>
+            <button
+              type="button"
+              className="btn btn--small"
+              onClick={toggleAllMatching}
+              disabled={deleting || filtered.length === 0}
+            >
+              {allMatchingChosen ? 'Deselect all' : `Select all ${filtered.length}`}
+            </button>
+            <button
+              type="button"
+              className="btn btn--small btn--danger"
+              onClick={deleteChosen}
+              disabled={deleting || chosen.length === 0}
+            >
+              {deleting ? 'Deleting…' : `Delete ${chosen.length}`}
+            </button>
+            <button
+              type="button"
+              className="btn btn--small"
+              onClick={stopSelecting}
+              disabled={deleting}
+            >
+              Cancel
+            </button>
+          </div>
+        ))}
+      {deleteError && <p className="error">{deleteError}</p>}
+
       {filtered.length === 0 ? (
         <p className="muted">No entries match “{query.trim()}”.</p>
       ) : (
@@ -99,6 +204,15 @@ export function EntryList({
               note={notesByEntry?.get(entry.id)?.[0] ?? null}
               onChanged={onChanged}
               readOnly={readOnly}
+              selection={
+                selected === null
+                  ? null
+                  : {
+                      checked: selected.has(entry.id),
+                      onToggle: () => toggle(entry.id),
+                      disabled: deleting,
+                    }
+              }
             />
           ))}
         </ul>
@@ -138,6 +252,7 @@ function EntryRow({
   note,
   onChanged,
   readOnly,
+  selection,
 }: {
   tracker: Tracker;
   entry: Entry;
@@ -146,6 +261,9 @@ function EntryRow({
   note: Note | null;
   onChanged: () => void;
   readOnly: boolean;
+  /** Set while the list is in select mode: the row offers a checkbox instead
+   * of its own edit/delete buttons. */
+  selection: { checked: boolean; onToggle: () => void; disabled: boolean } | null;
 }) {
   const core = useCore();
   const [editing, setEditing] = useState(false);
@@ -215,7 +333,7 @@ function EntryRow({
     }
   }
 
-  if (editing) {
+  if (editing && !selection) {
     return (
       <li className="entry entry--editing">
         <div className="entry__edit-fields">
@@ -272,11 +390,21 @@ function EntryRow({
   }
 
   return (
-    <li className="entry">
+    <li className={`entry${selection?.checked ? ' entry--selected' : ''}`}>
       <div className="entry__main">
+        {selection && (
+          <input
+            type="checkbox"
+            className="entry__select"
+            aria-label={`Select ${formatValue(tracker, entry.value)}, ${formatDateTime(entry.occurred_at)}`}
+            checked={selection.checked}
+            onChange={selection.onToggle}
+            disabled={selection.disabled}
+          />
+        )}
         <span className="entry__value">{formatValue(tracker, entry.value)}</span>
         <span className="entry__time muted">{formatDateTime(entry.occurred_at)}</span>
-        {!readOnly && (
+        {!readOnly && !selection && (
           <div className="entry__actions">
             <button className="btn btn--small" onClick={startEditing}>
               Edit

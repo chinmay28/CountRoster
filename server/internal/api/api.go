@@ -36,7 +36,10 @@ var AppVersion = version.String()
 // Bump it whenever the API gains something a client may send or depend on:
 // a field, a route, a status. Never lower it. A server without the field
 // (older than its introduction) is level 0.
-const APILevel = 1
+//
+//	1  custom fields on trackers and entries
+//	2  POST /api/entries/batch-delete
+const APILevel = 2
 
 const (
 	jsonBodyLimit   = 5 << 20   // express.json({ limit: '5mb' })
@@ -83,6 +86,7 @@ func New(app *core.App, bk *backup.Service, file FileSource, cl *cloud.Service) 
 	mux.HandleFunc("GET /api/trackers/{id}/entries", s.entriesForTracker)
 	mux.HandleFunc("POST /api/trackers/{id}/entries", s.logEntry)
 	mux.HandleFunc("POST /api/entries/batch", s.logEntryBatch)
+	mux.HandleFunc("POST /api/entries/batch-delete", s.deleteEntryBatch)
 	mux.HandleFunc("GET /api/entries/{id}", s.getEntry)
 	mux.HandleFunc("PATCH /api/entries/{id}", s.updateEntry)
 	mux.HandleFunc("DELETE /api/entries/{id}", s.deleteEntry)
@@ -592,6 +596,22 @@ func (s *server) deleteEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noContent(w)
+}
+
+// deleteEntryBatch removes a set of entries in one transaction. It answers
+// 200 with how many rows went rather than 204, because ids that no longer
+// name an entry are skipped, not rejected.
+func (s *server) deleteEntryBatch(w http.ResponseWriter, r *http.Request) {
+	body, ok := decodeBody(w, r)
+	if !ok {
+		return
+	}
+	n, err := s.app.Entries.DeleteMany(body)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": n})
 }
 
 // --- notes ---------------------------------------------------------------------

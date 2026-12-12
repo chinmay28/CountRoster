@@ -815,6 +815,27 @@ a {
   color: inherit;
   font: inherit;
 }
+.entry-browser__bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+.entry-browser__count {
+  margin-right: auto;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.entry__select {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  margin: 0;
+}
+.entry--selected {
+  border-color: var(--danger, currentColor);
+}
 .entry-browser__pager {
   display: flex;
   align-items: center;

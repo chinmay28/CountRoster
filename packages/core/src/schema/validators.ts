@@ -222,6 +222,15 @@ export const entryLogManyInputSchema = z
   .max(500);
 export type EntryLogManyInput = z.infer<typeof entryLogManyInputSchema>;
 
+/**
+ * Input to EntryService.deleteMany(): the ids to hard-delete, capped like a
+ * batch log so the DELETE ... IN (...) stays a single statement.
+ */
+export const entryDeleteManyInputSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(500),
+});
+export type EntryDeleteManyInput = z.infer<typeof entryDeleteManyInputSchema>;
+
 export const entryPatchSchema = z.object({
   value: z.number().finite().optional(),
   occurred_at: z.string().datetime({ offset: true }).optional(),

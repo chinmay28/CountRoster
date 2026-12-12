@@ -273,6 +273,40 @@ func TestBatchLogging(t *testing.T) {
 	}
 }
 
+func TestEntryBatchDelete(t *testing.T) {
+	c := &client{t: t, base: newServer(t).URL}
+	var tr m
+	c.postJSON("/api/trackers", m{"name": "Spend"}, &tr)
+	path := "/api/trackers/" + tr["id"].(string) + "/entries"
+	var e1, e2, e3 m
+	c.postJSON(path, m{"value": 1}, &e1)
+	c.postJSON(path, m{"value": 2}, &e2)
+	c.postJSON(path, m{"value": 3}, &e3)
+
+	var out m
+	status := c.postJSON("/api/entries/batch-delete",
+		m{"ids": []any{e1["id"], e3["id"], "does-not-exist"}}, &out)
+	if status != 200 {
+		t.Fatalf("batch-delete status %d", status)
+	}
+	if len(out) != 1 || out["deleted"] != 2.0 {
+		t.Errorf("body = %v, want {deleted: 2}", out)
+	}
+	var entries []m
+	c.getJSON(path, &entries)
+	if len(entries) != 1 || entries[0]["id"] != e2["id"] {
+		t.Errorf("wrong entries survived: %v", entries)
+	}
+
+	var bad m
+	if status := c.postJSON("/api/entries/batch-delete", m{"ids": []any{}}, &bad); status != 400 {
+		t.Errorf("empty ids should 400, got %d", status)
+	}
+	if _, ok := bad["error"]; !ok {
+		t.Errorf("400 should carry an error body: %v", bad)
+	}
+}
+
 func TestUnknownTracker404(t *testing.T) {
 	c := &client{t: t, base: newServer(t).URL}
 	var body m

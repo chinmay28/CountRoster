@@ -49,6 +49,33 @@ describe('EntryService', () => {
     expect(await app.entries.forTracker(water.id)).toHaveLength(2);
   });
 
+  it('deleteMany() removes only the named entries and counts them', async () => {
+    const { app } = await makeTestApp();
+    const t = await app.trackers.create({ name: 'Spend' });
+    const a = await app.entries.log(t.id, { value: 1 });
+    const b = await app.entries.log(t.id, { value: 2 });
+    const keep = await app.entries.log(t.id, { value: 3 });
+
+    // A repeat and an id that names nothing are skipped, not errors.
+    expect(await app.entries.deleteMany({ ids: [a.id, b.id, a.id, 'gone'] })).toEqual({
+      deleted: 2,
+    });
+    expect((await app.entries.forTracker(t.id)).map((e) => e.id)).toEqual([keep.id]);
+    expect(await app.entries.deleteMany({ ids: [a.id] })).toEqual({ deleted: 0 });
+  });
+
+  it('deleteMany() rejects an empty or oversized batch without deleting', async () => {
+    const { app } = await makeTestApp();
+    const t = await app.trackers.create({ name: 'Spend' });
+    await app.entries.log(t.id);
+
+    await expect(app.entries.deleteMany({ ids: [] })).rejects.toThrow();
+    await expect(
+      app.entries.deleteMany({ ids: Array.from({ length: 501 }, (_, i) => `id-${i}`) }),
+    ).rejects.toThrow();
+    expect(await app.entries.forTracker(t.id)).toHaveLength(1);
+  });
+
   it('logMany() rolls the whole batch back when any tracker is unknown', async () => {
     const { app } = await makeTestApp();
     const t = await app.trackers.create({ name: 'Coffee' });
