@@ -235,7 +235,7 @@ export function createApiClient(baseUrl = '/api'): ApiCore {
 /** Default API mount point (same origin; dev server proxies it to the API). */
 export const API_BASE = '/api';
 
-/** Direct-download URLs for the backup endpoints (used by the Data page). */
+/** Direct-download URLs for the backup endpoints (used by the Settings page). */
 export const backupBundleUrl = (baseUrl = API_BASE) => `${baseUrl}/backup/bundle`;
 export const backupSqliteUrl = (baseUrl = API_BASE) => `${baseUrl}/backup/sqlite`;
 

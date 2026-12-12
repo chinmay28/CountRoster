@@ -26,7 +26,7 @@ type Options struct {
 	// against the working directory and its parent directory is created.
 	DBPath string
 	// Dropbox and Google are the deployment's fallback OAuth clients for
-	// cloud backup (the Data page's settings row wins over them).
+	// cloud backup (the Settings page's settings row wins over them).
 	Dropbox, Google cloud.Credentials
 	// PublicURL is the origin used to build the OAuth redirect URI; empty
 	// means "the request's own origin".

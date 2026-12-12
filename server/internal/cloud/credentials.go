@@ -12,7 +12,7 @@ import (
 // user can tell an entry they can edit from one the operator pinned at
 // startup.
 const (
-	// SourceSettings — entered on the Data page, stored in the database.
+	// SourceSettings — entered on the Settings page, stored in the database.
 	SourceSettings = "settings"
 	// SourceServer — a --dropbox-client-id / --google-client-id flag (or its
 	// env var), which the settings row overrides.

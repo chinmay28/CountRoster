@@ -14,6 +14,20 @@ push to `main` is not a release. A `v*` tag (or a `release/v*` branch) works
 too. A heading must name the tag exactly — the workflow refuses to publish a tag
 that isn't the version its commit builds, or one this file doesn't name.
 
+## v2026.12.131 — Settings, and the mode switch moves into it
+
+**Downloads:** `countroster-linux-arm64` (the server, `.sha256` beside it) and
+**`countroster-android.apk`**, the Android app.
+
+- **Data is now Settings**, with a gear on the tab. Same page, same address
+  (`/data`), a name that says what is on it.
+- **Android: the mode strip is off the top of every screen.** "On this
+  phone" / "Server · pi.local" and the one-tap switch now sit under
+  **Settings → About**, with **Change…** for the first screen and the
+  server's address. The strip comes back only when the page can't offer
+  them: connected to a server older than this release, or when a server
+  can't be reached — so upgrade the server too and it stays away.
+
 ## v2026.12.130 — bulk delete, and a year of trends
 
 **Downloads:** `countroster-linux-arm64` (the server, `.sha256` beside it) and

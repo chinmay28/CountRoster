@@ -21,6 +21,9 @@ class NativeBridge(private val host: Host) {
         fun pinSupported(): Boolean
         fun saveUrl(request: BridgeRequest)
         fun pinShortcut(request: BridgeRequest)
+        fun appMode(request: BridgeRequest)
+        fun switchMode(request: BridgeRequest)
+        fun openModeSetup(request: BridgeRequest)
         fun reply(id: Int, ok: Boolean, value: Any?)
     }
 
@@ -36,6 +39,9 @@ class NativeBridge(private val host: Host) {
             when (request.method) {
                 BridgeCapabilities.SAVE_URL -> host.saveUrl(request)
                 BridgeCapabilities.PIN_SHORTCUT -> host.pinShortcut(request)
+                BridgeCapabilities.APP_MODE -> host.appMode(request)
+                BridgeCapabilities.SWITCH_MODE -> host.switchMode(request)
+                BridgeCapabilities.OPEN_MODE_SETUP -> host.openModeSetup(request)
                 else -> host.reply(request.id, false, "unknown method ${request.method}")
             }
         }

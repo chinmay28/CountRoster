@@ -127,7 +127,7 @@ over its deadline finds the run overdue when it comes back.
 an address nobody can predict, and providers require every redirect URI to be
 registered in advance — so there is no shipped identity that could cover every
 install the way a store app's fixed `com.app://` scheme covers its own. The
-client id is entered in the Data page (stored in `cloud_provider_credentials`,
+client id is entered in the Settings page (stored in `cloud_provider_credentials`,
 migration 010) and the page shows `<origin>/api/cloud/backup/callback` to
 register, with a Copy button. The `--dropbox-client-id` / `--google-client-id`
 flags remain as the fallback for automated deployments; the settings row wins

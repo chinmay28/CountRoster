@@ -12,7 +12,8 @@ const NAV_ITEMS: { to: string; label: string; icon: ReactNode }[] = [
   { to: '/', label: 'Home', icon: <HomeIcon /> },
   { to: '/transactions', label: 'Transactions', icon: <CardIcon /> },
   { to: '/groups', label: 'Groups', icon: <GroupsIcon /> },
-  { to: '/data', label: 'Data', icon: <DataIcon /> },
+  // The route stays `/data`: bookmarks, and the cloud-backup OAuth return.
+  { to: '/data', label: 'Settings', icon: <SettingsIcon /> },
 ];
 
 /** How long the developer badge stays on screen when the header mark is
@@ -198,7 +199,7 @@ function AppShell() {
  * server) and the mobile app (this device, unless sync is on). */
 function footerText(engine: EngineStatus | null): string {
   if (engine?.mode === 'local') {
-    return 'Stored on this device · turn on sync under Data to share it.';
+    return 'Stored on this device · turn on sync under Settings to share it.';
   }
   if (engine?.mode === 'remote' && engine.remote_url) {
     return `Synced to ${hostOf(engine.remote_url)} · the same data on every device.`;
@@ -249,13 +250,12 @@ function GroupsIcon() {
   );
 }
 
-function DataIcon() {
+function SettingsIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <ellipse cx="12" cy="5" rx="8" ry="3" />
-      <path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
-      <path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
   );
 }

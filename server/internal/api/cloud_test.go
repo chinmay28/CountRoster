@@ -203,7 +203,7 @@ func TestCloudConnectAndCallback(t *testing.T) {
 
 // The callback is a browser navigation, so it redirects into the app rather
 // than answering with JSON — and a refusal on the consent screen has to come
-// back as a message the Data page can show, not a dead end.
+// back as a message the Settings page can show, not a dead end.
 func TestCloudCallbackRedirectsWithTheOutcome(t *testing.T) {
 	f := newCloudServer(t)
 	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {

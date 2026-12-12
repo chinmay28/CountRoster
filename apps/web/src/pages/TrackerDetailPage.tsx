@@ -261,7 +261,7 @@ export function TrackerDetailPage() {
   }
 
   async function archive() {
-    if (!confirm(`Archive "${tracker!.name}"? You can restore it later from the Data page.`)) return;
+    if (!confirm(`Archive "${tracker!.name}"? You can restore it later from the Settings page.`)) return;
     setActionError(null);
     try {
       await core.trackers.archive(tracker!.id);

@@ -14,7 +14,7 @@
     <string name="setup_address_example">pi.local or https://countroster.example.com</string>
     <string name="setup_address_hint">A name with no http:// or port means http on CountRoster’s port, 8787.</string>
     <string name="setup_phone_title">Run on this phone</string>
-    <string name="setup_phone_body">CountRoster runs here, with its data on this phone. Every feature, including cloud backup and Data → Sync to a server.</string>
+    <string name="setup_phone_body">CountRoster runs here, with its data on this phone. Every feature, including cloud backup and Settings → Sync to a server.</string>
     <string name="setup_phone_unavailable">CountRoster can’t run on this phone’s processor; connect to a server instead.</string>
     <string name="setup_continue">Continue</string>
     <string name="setup_version">CountRoster v%1$s</string>

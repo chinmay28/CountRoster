@@ -6,7 +6,7 @@ colours) and switched with one tap:
 
 - **Run on this phone** — the web client served by an **on-device engine**,
   the Go server's own code running on the phone. Every feature; data stays
-  on the device, and **Data → Sync** can point the engine at a server, as
+  on the device, and **Settings → Sync** can point the engine at a server, as
   before.
 - **Connect to a server** — a thin client: the server's own web client, in
   the WebView, locked to that server's origin. Nothing runs on the phone.
@@ -28,12 +28,19 @@ The rules are plain Kotlin in `:core` (`ModeSwitch`, `Origin`), JVM-tested
 - **First screen.** A fresh install sees it once. An install that already
   has engine data (`files/engine/countroster.sqlite` or `engine.json`, i.e.
   an upgrade) skips it and stays on the phone, exactly as before.
-- **One tap.** A one-line strip above the page names the mode ("On this
-  phone" / "Server · pi.local") and offers "Switch to …" the other one. The
-  launcher icon's long-press has the same switch as a dynamic shortcut,
-  labelled for where it goes; it names its target mode, so a stale one
-  never flips the app back. Tapping the strip's label reopens the first
-  screen, which is also where the server address is changed.
+- **One tap.** Settings → About names the mode ("On this phone" / "Server ·
+  pi.local") and offers "Switch to …" the other one; **Change…** beside it
+  reopens the first screen, which is also where the server address is
+  changed. The web client draws these and passes the taps to the app over
+  the bridge (`appMode`, `switchMode`, `openModeSetup`). The launcher icon's
+  long-press has the same switch as a dynamic shortcut, labelled for where
+  it goes; it names its target mode, so a stale one never flips the app back.
+- **Never stranded.** A one-line strip above the page carries the same two
+  controls, but only when the page can't (`ModeStrip` in `:core`): a server
+  whose web client predates them never asks the app for its mode, so the
+  strip appears a few seconds after its page loads; and it always shows over
+  the app's own error screen, which is the way back to the phone when a
+  server can't be reached.
 - **Lossless.** Each mode keeps its own state: the server address in the
   app's preferences, the engine's data in `files/engine`. Switching to a
   server stops the engine; switching back starts it over the same data.
@@ -117,10 +124,10 @@ path on every push with a throwaway key.
 | `engine/EngineCommand`, `ReadyLine`, `EngineProcess` | The launcher contract with `server/cmd/engine`: flags, the secret in the environment, the READY line, exit on stdin EOF. |
 | `EngineHost` | Owns the engine process: starts it, restarts it on a timezone change, tells the UI when a new one is up. |
 | `DnsWatcher` | Hands the engine the network's DNS servers — a cgo-free Go binary can't find them on Android. |
-| `:core` (`ModeSwitch`, `Origin`, `DevFlash`) | Where a launch goes, what a switch does from each state, the strip and shortcut targets, address parsing and the origin lock, the developer badge's timeline (read from the web client's keyframes by its test). |
+| `:core` (`ModeSwitch`, `Origin`, `DevFlash`) | Where a launch goes, what a switch does from each state, when the fallback strip shows (`ModeStrip`), the strip and shortcut targets, address parsing and the origin lock, the developer badge's timeline (read from the web client's keyframes by its test). |
 | `SetupActivity` | The two-card first screen: address entry with validation, version line, developer badge. |
 | `ModeStore`, `ModeShortcut` | The remembered mode and server address; the launcher's switch shortcut. |
-| `MainActivity` | The mode strip and the WebView, kept on the current mode's origin; the switch; file picking, edge-to-edge insets, back navigation. |
+| `MainActivity` | The WebView (and the fallback mode strip), kept on the current mode's origin; the switch; file picking, edge-to-edge insets, back navigation. |
 | `bridge/*`, `ServerDownload` | `window.CountRosterNative` (see `apps/web/src/lib/platform.ts`): saving files (from the engine, or from the server with the WebView's cookies), pinning quick-log shortcuts. |
 | `CloudBackupWorker` | An hourly WorkManager tick so scheduled cloud backups run while the app is closed (phone mode only). |
 

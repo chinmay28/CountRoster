@@ -33,7 +33,7 @@ only code the project owns. Three things keep that true:
    (`.github/workflows/licenses.yml`) and in every app build.
 3. **Notices travel with every build.** Permissive licences still require
    their text to accompany the software. The build writes
-   `third-party-notices.txt` into the web client, and the Data page links it,
+   `third-party-notices.txt` into the web client, and the Settings page links it,
    in the PWA and in the apps alike.
 
 Builds distributed under other terms still come from this public source, and

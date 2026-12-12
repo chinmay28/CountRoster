@@ -127,7 +127,7 @@ func (s *Service) PublicProviders() []PublicProvider {
 }
 
 // resolveCredentials picks the OAuth client to use: what was entered on the
-// Data page wins over what a startup flag carries. The settings row is the
+// Settings page wins over what a startup flag carries. The settings row is the
 // more specific, more recent statement of intent, and it's the one the user
 // is looking at — an operator who wants the flag to win can leave the form
 // empty. Returns the source so the UI can say where the active pair came from.
@@ -179,7 +179,7 @@ func (s *Service) providerFor(id string) (Provider, error) {
 }
 
 // SetCredentials stores the OAuth client for one provider, as entered on the
-// Data page.
+// Settings page.
 func (s *Service) SetCredentials(providerID, clientID, clientSecret string) error {
 	base := s.Registry.Get(providerID)
 	if base == nil {

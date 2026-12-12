@@ -13,7 +13,10 @@ import { TransactionsPage } from './pages/TransactionsPage.tsx';
 import { DataPage } from './pages/DataPage.tsx';
 import { QuickLogPage } from './pages/QuickLogPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
+import { announceModeControls } from './lib/platform.ts';
 import './styles.css';
+
+announceModeControls();
 
 /**
  * Browser (history) routing gives clean URLs. The server serves index.html for

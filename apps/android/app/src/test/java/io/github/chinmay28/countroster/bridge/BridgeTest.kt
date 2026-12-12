@@ -36,8 +36,26 @@ class BridgeMessagesTest {
 
     @Test
     fun capabilitiesMatchThePlatform() {
-        assertEquals("""["saveUrl","pinShortcut"]""", BridgeCapabilities.json(pinSupported = true))
-        assertEquals("""["saveUrl"]""", BridgeCapabilities.json(pinSupported = false))
+        assertEquals(
+            """["saveUrl","pinShortcut","appMode","switchMode","openModeSetup"]""",
+            BridgeCapabilities.json(pinSupported = true),
+        )
+        assertEquals(
+            """["saveUrl","appMode","switchMode","openModeSetup"]""",
+            BridgeCapabilities.json(pinSupported = false),
+        )
+    }
+
+    @Test
+    fun appModeIsTheJsonPlatformTsParses() {
+        val there = org.json.JSONObject(AppModeInfo.json("On this phone", "Switch to \"pi\".local"))
+        assertEquals("On this phone", there.getString("current"))
+        assertEquals("Switch to \"pi\".local", there.getString("switchTo"))
+
+        val nowhere = org.json.JSONObject(AppModeInfo.json("Server · pi.local", null))
+        assertEquals("Server · pi.local", nowhere.getString("current"))
+        // Present and null, not missing: platform.ts reads it either way.
+        assertTrue(nowhere.has("switchTo") && nowhere.isNull("switchTo"))
     }
 }
 

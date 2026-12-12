@@ -20,7 +20,21 @@
  */
 
 /** Methods a host may offer. */
-export type NativeCapability = 'saveUrl' | 'pinShortcut';
+export type NativeCapability =
+  | 'saveUrl'
+  | 'pinShortcut'
+  | 'appMode'
+  | 'switchMode'
+  | 'openModeSetup';
+
+/**
+ * Where the app runs (its own engine, or a server's web client) in the words
+ * to show, and where one tap would take it — null when there is nowhere to go.
+ */
+export interface AppModeInfo {
+  current: string;
+  switchTo: string | null;
+}
 
 export interface NativeBridge {
   has(capability: NativeCapability): boolean;
@@ -32,6 +46,33 @@ export interface NativeBridge {
   saveUrl(path: string, suggestedName: string): Promise<boolean>;
   /** Put a launcher shortcut to a tracker's quick-log screen on the home screen. */
   pinShortcut(tracker: { id: string; name: string; color: string }): Promise<boolean>;
+  /**
+   * The app's mode. Asking is also how the page tells the app it shows the
+   * mode controls itself: an app that is never asked draws its own strip
+   * above the page instead (see `announceModeControls`).
+   */
+  appMode(): Promise<AppModeInfo>;
+  /** Flip to the other mode. The app then replaces this page. */
+  switchMode(): Promise<void>;
+  /** Open the app's first screen: pick the mode again, or change the server. */
+  openModeSetup(): Promise<void>;
+}
+
+/**
+ * Called once as the client starts: tells the app, when there is one, that
+ * this client renders the mode controls (Settings → About), so the app need not.
+ * A no-op in a browser and in an app that predates the controls.
+ */
+export function announceModeControls(): void {
+  const bridge = nativeBridge();
+  if (bridge?.has('appMode')) void bridge.appMode().catch(() => {});
+}
+
+function parseAppMode(value: unknown): AppModeInfo {
+  const raw: unknown = typeof value === 'string' ? JSON.parse(value) : value;
+  const o = (raw ?? {}) as { current?: unknown; switchTo?: unknown };
+  if (typeof o.current !== 'string') throw new Error('The app did not say where it runs.');
+  return { current: o.current, switchTo: typeof o.switchTo === 'string' ? o.switchTo : null };
 }
 
 interface HostObject {
@@ -100,5 +141,12 @@ function createBridge(host: HostObject): NativeBridge {
       (await call('saveUrl', { path, suggestedName })) === true,
     pinShortcut: async ({ id, name, color }) =>
       (await call('pinShortcut', { id, name, color })) === true,
+    appMode: async () => parseAppMode(await call('appMode', {})),
+    switchMode: async () => {
+      await call('switchMode', {});
+    },
+    openModeSetup: async () => {
+      await call('openModeSetup', {});
+    },
   };
 }
