@@ -644,7 +644,7 @@ Manual "back up now" is always available.
 
 The server exports a bundle on a schedule the user chooses — **hourly, daily,
 weekly or monthly** — and uploads it to a folder they picked in their
-**Dropbox** or **Google Drive**. It is configured in the Data page's export
+**Dropbox** or **Google Drive**. It is configured in the Settings page's export
 settings, next to the manual download, because it is the same artifact: the
 identical `.countroster.zip`, restorable through the same Restore box.
 

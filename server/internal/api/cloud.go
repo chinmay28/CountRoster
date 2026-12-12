@@ -169,7 +169,7 @@ func (s *server) cloudBackupComplete(w http.ResponseWriter, r *http.Request) {
 // cloudBackupCallback is where the provider returns the browser. It is a
 // *navigation*, not an API call, so it answers with a redirect back into the
 // app rather than JSON — the outcome rides along in the query string and the
-// Data page reports it.
+// Settings page reports it.
 func (s *server) cloudBackupCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if desc := q.Get("error"); desc != "" {
@@ -190,7 +190,7 @@ func (s *server) cloudBackupCallback(w http.ResponseWriter, r *http.Request) {
 	cloudCallbackRedirect(w, r, "connected", "")
 }
 
-// cloudCallbackRedirect sends the browser back to the Data page carrying the
+// cloudCallbackRedirect sends the browser back to the Settings page carrying the
 // outcome. `cloud=connected` or `cloud=error&cloud_error=…`.
 func cloudCallbackRedirect(w http.ResponseWriter, r *http.Request, status, message string) {
 	q := url.Values{"cloud": {status}}

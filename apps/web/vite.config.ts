@@ -72,7 +72,7 @@ export default defineConfig(({ mode }) => ({
         // play, the SW answered these navigations with the precached generic
         // shell — generic manifest, start_url "/" — and none of the server's
         // work ever reached the browser.
-        // `.txt` too: the third-party notices are a file the Data page links
+        // `.txt` too: the third-party notices are a file the Settings page links
         // to, and the shell's SPA fallback would answer that with "not found".
         navigateFallbackDenylist: [/^\/api/, /\/app\.webmanifest$/, /^\/trackers\/[^/]+\/quick\/?$/, /\.txt$/],
         // Offline grace for the quick screens the fallback no longer covers:

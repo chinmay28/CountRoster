@@ -104,7 +104,7 @@ type Provider interface {
 // Credentials are the OAuth client the operator registered with a provider.
 // CountRoster is self-hosted, so there is no shipped application identity to
 // borrow: each deployment registers its own app and gives CountRoster the id
-// (and, where the provider demands one, the secret) — from the Data page, or
+// (and, where the provider demands one, the secret) — from the Settings page, or
 // as a startup flag.
 type Credentials struct {
 	ClientID     string
@@ -119,7 +119,7 @@ func (c Credentials) Set() bool { return c.ClientID != "" }
 type Registry []Provider
 
 // NewRegistry builds the standard registry. The credentials passed here are
-// the startup-flag fallback; whatever was entered in the Data page wins at
+// the startup-flag fallback; whatever was entered in the Settings page wins at
 // request time. Providers with no credentials from either source are still
 // listed — the UI shows them as needing setup rather than pretending they
 // don't exist.

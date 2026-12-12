@@ -60,7 +60,7 @@ export interface NativeBridge {
 
 /**
  * Called once as the client starts: tells the app, when there is one, that
- * this client renders the mode controls (Data → About), so the app need not.
+ * this client renders the mode controls (Settings → About), so the app need not.
  * A no-op in a browser and in an app that predates the controls.
  */
 export function announceModeControls(): void {

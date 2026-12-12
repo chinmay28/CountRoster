@@ -307,7 +307,7 @@ export interface CloudBackupSettings {
  * One deployment's OAuth client for a cloud backup provider (migration 010).
  *
  * Self-hosted means self-registered: there is no shipped application identity
- * to borrow. These are entered from the Data page (or supplied as startup
+ * to borrow. These are entered from the Settings page (or supplied as startup
  * flags, which act as the fallback), and like `CloudBackupSettings` the row is
  * excluded from the backup bundle — the secret is a credential.
  */

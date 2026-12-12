@@ -6,7 +6,7 @@ colours) and switched with one tap:
 
 - **Run on this phone** — the web client served by an **on-device engine**,
   the Go server's own code running on the phone. Every feature; data stays
-  on the device, and **Data → Sync** can point the engine at a server, as
+  on the device, and **Settings → Sync** can point the engine at a server, as
   before.
 - **Connect to a server** — a thin client: the server's own web client, in
   the WebView, locked to that server's origin. Nothing runs on the phone.
@@ -28,7 +28,7 @@ The rules are plain Kotlin in `:core` (`ModeSwitch`, `Origin`), JVM-tested
 - **First screen.** A fresh install sees it once. An install that already
   has engine data (`files/engine/countroster.sqlite` or `engine.json`, i.e.
   an upgrade) skips it and stays on the phone, exactly as before.
-- **One tap.** Data → About names the mode ("On this phone" / "Server ·
+- **One tap.** Settings → About names the mode ("On this phone" / "Server ·
   pi.local") and offers "Switch to …" the other one; **Change…** beside it
   reopens the first screen, which is also where the server address is
   changed. The web client draws these and passes the taps to the app over

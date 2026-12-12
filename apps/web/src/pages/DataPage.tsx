@@ -65,7 +65,7 @@ export function DataPage() {
 
   return (
     <section className="form-page">
-      <h1 className="page-title">Your data</h1>
+      <h1 className="page-title">Settings</h1>
 
       {/* Only in the mobile app; renders nothing in a browser. */}
       <SyncSettings />

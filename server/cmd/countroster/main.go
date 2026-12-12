@@ -174,7 +174,7 @@ func logCloudProviders(svc *cloud.Service) {
 	}
 	if len(ready) == 0 {
 		log.Printf("[countroster] automatic cloud backup: no provider set up yet " +
-			"(Data → Automatic cloud backup, or pass --dropbox-client-id / --google-client-id)")
+			"(Settings → Automatic cloud backup, or pass --dropbox-client-id / --google-client-id)")
 		return
 	}
 	log.Printf("[countroster] automatic cloud backup available via %s; OAuth redirect URI is <origin>%s",

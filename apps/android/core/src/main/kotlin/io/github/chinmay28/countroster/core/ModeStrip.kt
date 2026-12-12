@@ -4,7 +4,7 @@ package io.github.chinmay28.countroster.core
  * When the app draws its own mode strip above the page.
  *
  * The mode ("On this phone" / "Server · pi.local") and the one-tap switch
- * live in the web client, on the Data page's About section, which reaches the
+ * live in the web client, on the Settings page's About section, which reaches the
  * app through the bridge. But the page is not always there to show them: in
  * server mode it is whatever that server serves, which may predate the
  * controls, and a server that cannot be reached serves nothing at all. The

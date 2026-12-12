@@ -8,7 +8,7 @@
 
 A native Android app that is **local-first by default**: the database lives
 on the phone, and the app works forever with no server and no network. A
-**Sync** section on the Data page points the app at a CountRoster server
+**Sync** section on the Settings page points the app at a CountRoster server
 instead. That is exactly the PWA's behaviour: one SQLite file on the server,
 read and written by every synced phone and every browser using it.
 
@@ -32,7 +32,7 @@ second mode, **Connect to a server**: a thin client that shows a server's
 own web client in the WebView, locked to that server's origin, with nothing
 running on the phone. A two-card first screen (SAND Vault's) picks one on a
 fresh install; an upgrade that already has engine data skips it and stays on
-the phone. Data → About, and a launcher shortcut, switch between them in one
+the phone. Settings → About, and a launcher shortcut, switch between them in one
 tap (a strip above the page stands in when the page can't offer it — an older
 server's client, or a server that can't be reached). Each mode keeps its own state (the server address;
 the engine's data directory) and a switch touches neither: leaving the phone
@@ -41,7 +41,7 @@ are plain Kotlin in `apps/android/core` (`ModeSwitch`), JVM-tested; see
 [`apps/android/README.md`](./apps/android/README.md#modes-and-switching).
 
 The thin client is not the engine's sync mode: in sync mode the engine
-proxies `/api` to a server and keeps the engine's extras (the Data page's
+proxies `/api` to a server and keeps the engine's extras (the Settings page's
 Sync section, the safety bundles); the thin client is the server's page,
 exactly as a browser would show it.
 
@@ -143,7 +143,7 @@ The cost of a cgo-free binary on Android is two OS gaps, both closed (§9).
 ### 3.3 Web client
 
 - **`lib/platform.ts`**, the native bridge (§4).
-- **`components/SyncSettings`** on the Data page, rendered only when
+- **`components/SyncSettings`** on the Settings page, rendered only when
   `/_engine/status` answers (the PWA gets nothing, so it shows nothing).
 - **`EngineContext`**, which supplies the footer that says where the data
   lives, and the restore copy, which says "this device" in local mode.
@@ -189,7 +189,7 @@ recreation.)*
 
 The local database is **never deleted** by a switch; it goes dormant. Every
 step that overwrites data takes a **safety bundle** first (`SafetyStore`, the
-last 5 are kept). They are listed on the Data page and can be downloaded.
+last 5 are kept). They are listed on the Settings page and can be downloaded.
 Every data step runs *before* the mode flips, so a failure leaves the device
 as it was.
 
@@ -335,7 +335,7 @@ The design carries over. The engine, the UI, the bridge contract, sync and
 | Bridge | A document-start `WKUserScript` defines the same `window.CountRosterNative` over a message handler. |
 | Shortcuts | iOS has no pinned shortcuts, so `capabilities()` omits `pinShortcut`. Home-screen quick actions, App Intents and widgets are later options; widgets need the DB in an App Group. |
 | Background | `BGTaskScheduler` → the same cloud tick. |
-| Distribution | The App Store's terms conflict with the AGPL, so the maintainer ships the iOS build under separate terms (`LICENSING.md`). That's possible because the project owns its code (CLA v2, which names app stores), and every shipped dependency is permissive (`scripts/licenses.mjs`). The app's notices screen is the Data page's link to `third-party-notices.txt`; the iOS shell's own dependencies go into `scripts/licenses-lib.mjs` like Android's. App Review rule 4.2 (wrapper apps) should pass, because the app runs offline on its own engine. |
+| Distribution | The App Store's terms conflict with the AGPL, so the maintainer ships the iOS build under separate terms (`LICENSING.md`). That's possible because the project owns its code (CLA v2, which names app stores), and every shipped dependency is permissive (`scripts/licenses.mjs`). The app's notices screen is the Settings page's link to `third-party-notices.txt`; the iOS shell's own dependencies go into `scripts/licenses-lib.mjs` like Android's. App Review rule 4.2 (wrapper apps) should pass, because the app runs offline on its own engine. |
 
 ## 11. Later: true offline sync
 
@@ -356,7 +356,7 @@ recommendations; any can be revisited.
 3. Distribution: a signed `countroster-android.apk` on each GitHub release,
    once the signing-key secrets are set (`apps/android/README.md`). Store
    listings are not done yet.
-4. Sync settings live on the React Data page.
+4. Sync settings live on the React Settings page.
 5. minSdk 26, targetSdk 36.
 6. A server is required for sync; a phone can't act as the hub.
 7. *(New)* `allowBackup="false"`: the data is health-adjacent and the

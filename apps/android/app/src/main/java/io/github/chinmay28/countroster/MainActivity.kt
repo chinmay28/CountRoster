@@ -60,7 +60,7 @@ import kotlin.concurrent.thread
  * served by the on-device engine ("Run on this phone"), or by a CountRoster
  * server elsewhere ("Connect to a server", a thin client locked to that
  * server's origin). The page itself names the mode and switches to the other
- * in one tap (Data → About, over [NativeBridge]); [ModeSwitch] decides what a
+ * in one tap (Settings → About, over [NativeBridge]); [ModeSwitch] decides what a
  * switch does. A one-line strip above the page does the same job only when
  * the page can't ([ModeStrip]): an older server's client, or no page at all.
  * Everything the browser can't do (save a file, pin a shortcut) goes through
@@ -265,7 +265,7 @@ class MainActivity : ComponentActivity(), NativeBridge.Host {
     }
 
     /**
-     * One tap to the other mode (the Data page, the launcher shortcut, the strip). With no
+     * One tap to the other mode (the Settings page, the launcher shortcut, the strip). With no
      * server address yet, the first screen asks for one and nothing changes
      * until it is given; Back comes back here, unchanged.
      */

@@ -35,7 +35,7 @@
 > default (**flag > env > default**). `countroster serve -h` lists them.
 >
 > - **Persistence is the SQLite file** at `--db` (env `COUNTROSTER_DB`). Back it up (or use the
->   in-app Data page → bundle / raw SQLite export). Put it on a durable volume.
+>   in-app Settings page → bundle / raw SQLite export). Put it on a durable volume.
 > - **No auth** — run it on a trusted network. Expose it over **Tailscale** (a
 >   tailnet IP / MagicDNS `*.ts.net` name, already in the dev/preview allowlist),
 >   a VPN, or a reverse proxy that adds its own access control. Do **not** put it
@@ -85,14 +85,14 @@
 >
 > ### 0.1 Automatic cloud backup (optional)
 >
-> The Data page can have the server export a bundle on a schedule — hourly,
+> The Settings page can have the server export a bundle on a schedule — hourly,
 > daily, weekly or monthly — and upload it to a folder the user picks in their
 > **Dropbox** or **Google Drive**. It's off until you set it up, and it uploads
 > exactly the `.countroster.zip` the download button produces, so anything it
 > writes restores through the same Restore box.
 >
-> **Set up from the Data page — no shell needed.** Everything below is entered
-> in the app itself (Data → Automatic cloud backup → Set up), including the
+> **Set up from the Settings page — no shell needed.** Everything below is entered
+> in the app itself (Settings → Automatic cloud backup → Set up), including the
 > redirect URI, which the page shows with a Copy button. The `--dropbox-client-id`
 > / `--google-client-id` flags still work and act as the fallback when nothing
 > has been entered, but they exist for automated deployments; a phone has no
@@ -113,7 +113,7 @@
 >    `files.metadata.read` and `files.content.write`, then submit.
 > 3. On **Settings**, add the redirect URI
 >    `https://<your origin>/api/cloud/backup/callback`.
-> 4. Paste the app key into Data → Automatic cloud backup → Dropbox → Set up.
+> 4. Paste the app key into Settings → Automatic cloud backup → Dropbox → Set up.
 >    The app secret is optional — leave it blank and the PKCE-only flow is used.
 >
 > **Google Drive**
@@ -124,7 +124,7 @@
 >    deployment needs, and it avoids Google's verification review.
 > 3. Create an **OAuth client ID** of type *Web application* with the authorized
 >    redirect URI `https://<your origin>/api/cloud/backup/callback`.
-> 4. Paste the client id **and secret** into Data → Automatic cloud backup →
+> 4. Paste the client id **and secret** into Settings → Automatic cloud backup →
 >    Google Drive → Set up. Google's web clients require the secret, and the
 >    form marks it required for exactly that reason.
 >
@@ -137,7 +137,7 @@
 > an https redirect URI — `localhost` is the only exception — so a server
 > reached at `http://192.168.1.7:8787` has nowhere for a redirect to land.
 > Dropbox can authorize with **no redirect URI at all**: it shows you a code,
-> you paste it back into the Data page, done. Nothing to register, and the
+> you paste it back into the Settings page, done. Nothing to register, and the
 > flow keeps PKCE and offline access, so scheduled backups still work. The
 > page picks this automatically when the origin can't host a redirect, and
 > offers it as an alternative when it can.
@@ -172,7 +172,7 @@
 > the account.
 >
 > **Failures are visible, not silent.** A run that fails records the provider's
-> own message on the settings row; the Data page shows it, and the server logs
+> own message on the settings row; the Settings page shows it, and the server logs
 > one line per run. The schedule keeps its interval rather than retrying
 > tightly — the usual causes (revoked access, a deleted folder) need a human.
 >
