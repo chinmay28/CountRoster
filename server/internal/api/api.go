@@ -39,7 +39,8 @@ var AppVersion = version.String()
 //
 //	1  custom fields on trackers and entries
 //	2  POST /api/entries/batch-delete
-const APILevel = 2
+//	3  GET /api/trackers/{id}/stats/category-breakdown
+const APILevel = 3
 
 const (
 	jsonBodyLimit   = 5 << 20   // express.json({ limit: '5mb' })
@@ -126,6 +127,7 @@ func New(app *core.App, bk *backup.Service, file FileSource, cl *cloud.Service) 
 	mux.HandleFunc("GET /api/trackers/{id}/stats/target-progress", s.statsTargetProgress)
 	mux.HandleFunc("GET /api/trackers/{id}/stats/composition", s.statsComposition)
 	mux.HandleFunc("GET /api/trackers/{id}/stats/field-breakdown", s.statsFieldBreakdown)
+	mux.HandleFunc("GET /api/trackers/{id}/stats/category-breakdown", s.statsCategoryBreakdown)
 
 	// Backup.
 	mux.HandleFunc("GET /api/backup/manifest", s.backupManifest)
@@ -957,6 +959,18 @@ func (s *server) statsFieldBreakdown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slices, err := s.app.Stats.FieldBreakdown(r.PathValue("id"), fieldID, timeRange(r))
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	if slices == nil {
+		slices = []core.FieldBreakdownSlice{}
+	}
+	writeJSON(w, http.StatusOK, slices)
+}
+
+func (s *server) statsCategoryBreakdown(w http.ResponseWriter, r *http.Request) {
+	slices, err := s.app.Stats.CategoryBreakdown(r.PathValue("id"), timeRange(r))
 	if err != nil {
 		handleErr(w, err)
 		return

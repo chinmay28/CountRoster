@@ -4,6 +4,7 @@ import type { Tracker } from '../schema/tables.js';
 import type { TimeRange } from '../domain/entries.js';
 import { effectiveEntrySource } from '../domain/derived.js';
 import { FieldNotFoundError, FieldValueError } from '../domain/fields.js';
+import { TrackerNotFoundError } from '../domain/trackers.js';
 import {
   bucketStart,
   bucketEnd,
@@ -68,6 +69,11 @@ export interface FieldBreakdownSlice {
    * Identifies the bucket — an option id for a `choice` field, "1"/"0" for a
    * `flag`, the text itself for a `text` field, and "" for entries that left
    * the field blank.
+   *
+   * A category breakdown reuses the shape: there `key` and `field_id` are the
+   * flag field the bucket stands for, both "" for the uncategorized bucket,
+   * and `key` is CATEGORY_MULTIPLE_KEY (`field_id` "") for entries filed under
+   * several categories.
    */
   key: string;
   label: string;
@@ -76,6 +82,12 @@ export interface FieldBreakdownSlice {
   total: number;
   count: number;
 }
+
+/**
+ * The `key` of a category breakdown's bucket for entries filed under more
+ * than one category. A field id is a UUID, so it can't collide with one.
+ */
+export const CATEGORY_MULTIPLE_KEY = 'multiple';
 
 export interface StatsService {
   /** Sum entry values into period buckets spanning [range.start, range.end). */
@@ -120,6 +132,20 @@ export interface StatsService {
     fieldId: string,
     range?: TimeRange,
   ): Promise<FieldBreakdownSlice[]>;
+
+  /**
+   * How a tracker's total splits across its Yes/No fields read as categories
+   * — a cashback tracker's dollars by which card earned them.
+   *
+   * The buckets partition the entries, so they add up to the tracker's own
+   * total: an entry belongs to the one flag it answered Yes, to "Multiple"
+   * when it answered Yes to several, and to "Uncategorized" when it answered
+   * Yes to none (an explicit No is not a category). Every flag field is
+   * reported, in field order, even at zero; "Multiple" and "Uncategorized"
+   * only when something landed in them. Empty for a tracker with no flag
+   * fields.
+   */
+  categoryBreakdown(trackerId: string, range?: TimeRange): Promise<FieldBreakdownSlice[]>;
 }
 
 export function createStatsService(
@@ -520,6 +546,75 @@ class StatsServiceImpl implements StatsService {
 
     if (unset.count > 0) {
       out.push({ field_id: fieldId, key: '', label: 'Not set', color: null, ...unset });
+    }
+    return out;
+  }
+
+  async categoryBreakdown(
+    trackerId: string,
+    range: TimeRange = {},
+  ): Promise<FieldBreakdownSlice[]> {
+    const trackers = await this.storage.query<{ id: string }>(
+      `SELECT id FROM trackers WHERE id = ?`,
+      [trackerId],
+    );
+    if (trackers.length === 0) throw new TrackerNotFoundError(trackerId);
+    const flags = await this.storage.query<{ id: string; name: string }>(
+      `SELECT id, name FROM tracker_fields WHERE tracker_id = ? AND kind = 'flag'
+        ORDER BY sort_order ASC, id ASC`,
+      [trackerId],
+    );
+    if (flags.length === 0) return [];
+
+    // julianday compares instants, since occurred_at carries a local offset.
+    const where: string[] = ['e.tracker_id = ?'];
+    const params: SqlParam[] = [CATEGORY_MULTIPLE_KEY, trackerId, trackerId];
+    if (range.start !== undefined) {
+      where.push('julianday(e.occurred_at) >= julianday(?)');
+      params.push(range.start);
+    }
+    if (range.end !== undefined) {
+      where.push('julianday(e.occurred_at) < julianday(?)');
+      params.push(range.end);
+    }
+    // One row per entry that said Yes to anything, carrying how many flags it
+    // said Yes to; the LEFT JOIN keeps the entries that said Yes to none.
+    const rows = await this.storage.query<{ bucket: string; total: number; count: number }>(
+      `SELECT CASE WHEN y.n IS NULL THEN ''
+                   WHEN y.n > 1 THEN ?
+                   ELSE y.field_id END AS bucket,
+              COALESCE(SUM(e.value), 0) AS total,
+              COUNT(e.id) AS count
+         FROM entries e
+         LEFT JOIN (SELECT v.entry_id AS entry_id,
+                           COUNT(*) AS n,
+                           MIN(v.field_id) AS field_id
+                      FROM entry_field_values v
+                      JOIN tracker_fields f ON f.id = v.field_id
+                     WHERE f.tracker_id = ? AND f.kind = 'flag'
+                       AND v.number_value <> 0
+                     GROUP BY v.entry_id) y
+           ON y.entry_id = e.id
+        WHERE ${where.join(' AND ')}
+        GROUP BY bucket`,
+      params,
+    );
+    const byKey = new Map(rows.map((r) => [r.bucket, { total: r.total, count: r.count }]));
+
+    const out: FieldBreakdownSlice[] = flags.map((f) => ({
+      field_id: f.id,
+      key: f.id,
+      label: f.name,
+      color: null,
+      ...(byKey.get(f.id) ?? { total: 0, count: 0 }),
+    }));
+    const multiple = byKey.get(CATEGORY_MULTIPLE_KEY);
+    if (multiple && multiple.count > 0) {
+      out.push({ field_id: '', key: CATEGORY_MULTIPLE_KEY, label: 'Multiple', color: null, ...multiple });
+    }
+    const none = byKey.get('');
+    if (none && none.count > 0) {
+      out.push({ field_id: '', key: '', label: 'Uncategorized', color: null, ...none });
     }
     return out;
   }

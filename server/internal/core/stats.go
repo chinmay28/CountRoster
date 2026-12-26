@@ -501,6 +501,109 @@ func (s *StatsService) FieldBreakdown(trackerID, fieldID string, r TimeRange) ([
 	return out, nil
 }
 
+// CategoryBreakdown splits a tracker's total across its Yes/No fields read as
+// categories — a cashback tracker's dollars by which card earned them. It is
+// the part-to-whole view FieldBreakdown can't give for flags: that one answers
+// "how much had this flag set", one field at a time, while this one puts every
+// flag in the same whole.
+//
+// The buckets partition the entries, so the totals add up to the tracker's
+// own: an entry belongs to the one flag it answered Yes, to "Multiple" when it
+// answered Yes to several (crediting it to each would count it twice), and to
+// "Uncategorized" when it answered Yes to none — which is where an entry lands
+// by default, since no field is ever mandatory. An explicit No is not a
+// category.
+//
+// Every flag field is reported, in field order, even at zero, so a legend
+// doesn't reshuffle as the range moves; "Multiple" and "Uncategorized" appear
+// only when something landed in them. A tracker with no flag fields has no
+// categories, and the result is empty.
+func (s *StatsService) CategoryBreakdown(trackerID string, r TimeRange) ([]FieldBreakdownSlice, error) {
+	trackers, err := s.st.Query(`SELECT id FROM trackers WHERE id = ?`, trackerID)
+	if err != nil {
+		return nil, err
+	}
+	if len(trackers) == 0 {
+		return nil, &NotFoundError{Kind: "Tracker", ID: trackerID}
+	}
+	flags, err := s.st.Query(
+		`SELECT id, name FROM tracker_fields WHERE tracker_id = ? AND kind = 'flag'
+      ORDER BY sort_order ASC, id ASC`, trackerID)
+	if err != nil {
+		return nil, err
+	}
+	out := []FieldBreakdownSlice{}
+	if len(flags) == 0 {
+		return out, nil
+	}
+
+	// julianday compares instants, since occurred_at carries a local offset.
+	where := []string{"e.tracker_id = ?"}
+	params := []any{trackerID, trackerID}
+	if r.Start != "" {
+		where = append(where, "julianday(e.occurred_at) >= julianday(?)")
+		params = append(params, r.Start)
+	}
+	if r.End != "" {
+		where = append(where, "julianday(e.occurred_at) < julianday(?)")
+		params = append(params, r.End)
+	}
+	// One row per entry that said Yes to anything, carrying how many flags it
+	// said Yes to; the LEFT JOIN keeps the entries that said Yes to none.
+	agg, err := s.st.Query(
+		`SELECT CASE WHEN y.n IS NULL THEN ''
+                 WHEN y.n > 1 THEN ?
+                 ELSE y.field_id END AS bucket,
+            COALESCE(SUM(e.value), 0) AS total,
+            COUNT(e.id) AS count
+       FROM entries e
+       LEFT JOIN (SELECT v.entry_id AS entry_id,
+                         COUNT(*) AS n,
+                         MIN(v.field_id) AS field_id
+                    FROM entry_field_values v
+                    JOIN tracker_fields f ON f.id = v.field_id
+                   WHERE f.tracker_id = ? AND f.kind = 'flag'
+                     AND v.number_value <> 0
+                   GROUP BY v.entry_id) y
+         ON y.entry_id = e.id
+      WHERE `+strings.Join(where, " AND ")+`
+      GROUP BY bucket`, append([]any{CategoryMultipleKey}, params...)...)
+	if err != nil {
+		return nil, err
+	}
+
+	type bucket struct {
+		total float64
+		count int
+	}
+	byKey := map[string]bucket{}
+	for _, row := range agg {
+		byKey[asString(row.Get("bucket"))] = bucket{
+			total: asFloat(row.Get("total")), count: asInt(row.Get("count")),
+		}
+	}
+
+	for _, f := range flags {
+		id := asString(f.Get("id"))
+		b := byKey[id]
+		out = append(out, FieldBreakdownSlice{
+			FieldID: id, Key: id, Label: asString(f.Get("name")),
+			Total: b.total, Count: b.count,
+		})
+	}
+	if b := byKey[CategoryMultipleKey]; b.count > 0 {
+		out = append(out, FieldBreakdownSlice{
+			Key: CategoryMultipleKey, Label: "Multiple", Total: b.total, Count: b.count,
+		})
+	}
+	if b := byKey[""]; b.count > 0 {
+		out = append(out, FieldBreakdownSlice{
+			Key: "", Label: "Uncategorized", Total: b.total, Count: b.count,
+		})
+	}
+	return out, nil
+}
+
 // jsFlagKey renders a flag's stored 0/1 as the string key the wire uses.
 func jsFlagKey(n float64) string {
 	if n != 0 {

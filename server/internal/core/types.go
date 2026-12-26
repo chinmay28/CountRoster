@@ -173,6 +173,10 @@ type CompositionSlice struct {
 // a tracker's total was logged against a given answer. Key identifies the
 // bucket — an option id for a `choice` field, "1"/"0" for a `flag`, and ""
 // for entries that left the field blank.
+//
+// A category breakdown reuses the shape: there Key and FieldID are the flag
+// field the bucket stands for, both "" for the uncategorized bucket, and Key
+// is CategoryMultipleKey (FieldID "") for entries under several categories.
 type FieldBreakdownSlice struct {
 	FieldID string  `json:"field_id"`
 	Key     string  `json:"key"`
@@ -181,6 +185,11 @@ type FieldBreakdownSlice struct {
 	Total   float64 `json:"total"`
 	Count   int     `json:"count"`
 }
+
+// CategoryMultipleKey is the Key of a category breakdown's bucket for entries
+// filed under more than one category. A field id is a UUID, so it can't
+// collide with one.
+const CategoryMultipleKey = "multiple"
 
 // Streak is the consecutive-day logging streak.
 type Streak struct {

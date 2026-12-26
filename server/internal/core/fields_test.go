@@ -545,3 +545,98 @@ func TestLogManyCarriesFieldAnswers(t *testing.T) {
 		t.Errorf("failed batch left rows behind: %d → %d", len(before), len(after))
 	}
 }
+
+// cashbackTracker returns a tracker whose fields are all categories: three
+// cards as flags, plus a note field that is not one.
+func cashbackTracker(t *testing.T, a *testApp) (tracker *Tracker, amex, bofa, venture *TrackerField) {
+	t.Helper()
+	tracker = mustCreate(t, a, obj("name", "Cashback", "kind", "number", "unit", "USD"))
+	fields := mustSetFields(t, a, tracker.ID, []any{
+		obj("name", "Amex", "kind", "flag"),
+		obj("name", "Where", "kind", "text"),
+		obj("name", "BofA", "kind", "flag"),
+		obj("name", "Venture", "kind", "flag"),
+	})
+	return tracker, fields[0], fields[2], fields[3]
+}
+
+func TestCategoryBreakdown(t *testing.T) {
+	a := newTestApp(t)
+	tracker, amex, bofa, venture := cashbackTracker(t, a)
+
+	mustLog(t, a, tracker.ID, obj("value", 100, "fields", obj(amex.ID, true)))
+	mustLog(t, a, tracker.ID, obj("value", 50, "fields", obj(amex.ID, true, bofa.ID, false)))
+	mustLog(t, a, tracker.ID, obj("value", 40, "fields", obj(amex.ID, true, bofa.ID, true)))
+	mustLog(t, a, tracker.ID, obj("value", 30, "fields", obj(bofa.ID, false))) // an explicit No
+	mustLog(t, a, tracker.ID, obj("value", 20))                                // no answers at all
+
+	slices, err := a.Stats.CategoryBreakdown(tracker.ID, TimeRange{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		fieldID, key, label string
+		total               float64
+		count               int
+	}{
+		{amex.ID, amex.ID, "Amex", 150, 2},
+		// A No is not a category: BofA's only sole Yes never happened.
+		{bofa.ID, bofa.ID, "BofA", 0, 0},
+		{venture.ID, venture.ID, "Venture", 0, 0},
+		{"", CategoryMultipleKey, "Multiple", 40, 1},
+		{"", "", "Uncategorized", 50, 2},
+	}
+	if len(slices) != len(want) {
+		t.Fatalf("got %d slices, want %d: %+v", len(slices), len(want), slices)
+	}
+	sum := 0.0
+	for i, w := range want {
+		got := slices[i]
+		if got.FieldID != w.fieldID || got.Key != w.key || got.Label != w.label ||
+			got.Total != w.total || got.Count != w.count || got.Color != nil {
+			t.Errorf("slice %d = %+v, want %v", i, got, w)
+		}
+		sum += got.Total
+	}
+	// The buckets partition the entries, so they add up to the tracker's total.
+	if sum != 240 {
+		t.Errorf("slices sum to %v, want the tracker's 240", sum)
+	}
+}
+
+func TestCategoryBreakdownRangeAndEdges(t *testing.T) {
+	a := newTestApp(t)
+	tracker, amex, _, _ := cashbackTracker(t, a)
+
+	mustLog(t, a, tracker.ID, obj("value", 100,
+		"occurred_at", "2026-05-24T09:00:00.000-07:00", "fields", obj(amex.ID, true)))
+	mustLog(t, a, tracker.ID, obj("value", 40,
+		"occurred_at", "2026-05-25T09:00:00.000-07:00", "fields", obj(amex.ID, true)))
+
+	slices, err := a.Stats.CategoryBreakdown(tracker.ID, TimeRange{
+		Start: "2026-05-25T00:00:00.000-07:00",
+		End:   "2026-05-26T00:00:00.000-07:00",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every flag still holds its place; nothing was uncategorized in range.
+	if len(slices) != 3 || slices[0].Total != 40 || slices[0].Count != 1 {
+		t.Errorf("range not honored: %+v", slices)
+	}
+
+	if _, err := a.Stats.CategoryBreakdown("nope", TimeRange{}); !isNotFound(err) {
+		t.Errorf("expected NotFound for an unknown tracker, got %v", err)
+	}
+
+	// No flag fields, no categories — even with entries to split.
+	plain := mustCreate(t, a, obj("name", "Water", "kind", "count"))
+	mustLog(t, a, plain.ID, obj("value", 1))
+	none, err := a.Stats.CategoryBreakdown(plain.ID, TimeRange{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none == nil || len(none) != 0 {
+		t.Errorf("expected an empty breakdown, got %+v", none)
+	}
+}

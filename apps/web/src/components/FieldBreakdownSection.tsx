@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import type { Tracker, TrackerField } from '@countroster/core';
+import type { FieldBreakdownSlice, Tracker, TrackerField } from '@countroster/core';
 import { useCore } from '../app/CoreContext.tsx';
 import { useAsync } from '../app/useAsync.ts';
 import { formatValue } from '../lib/format.ts';
-import { percentShares } from '../lib/donut.ts';
+import { donutArcPath, percentShares } from '../lib/donut.ts';
 import { resetPeriodOptions } from '../lib/range.ts';
-import { chartableFields, sliceColor } from '../lib/fields.ts';
+import { chartableFields, hasCategories, sliceColor } from '../lib/fields.ts';
 
 interface FieldBreakdownSectionProps {
   tracker: Tracker;
@@ -19,13 +19,19 @@ interface FieldBreakdownSectionProps {
   refreshKey?: number;
 }
 
+/** The view dropdown's value for "every Yes/No field, as categories". */
+const CATEGORIES = 'categories';
+
 /**
- * "Breakdown" card: how the tracker's total splits across the answers of one
- * custom field — the milk tracker's millilitres by bottle / formula / breast,
- * or by whether the diaper was wet.
+ * "Breakdown" card: a pie of what share of the tracker's total each category
+ * accounts for.
  *
- * A stacked bar rather than the composition donut: a field can carry a dozen
- * options, and a bar keeps its legend readable at that width on a phone.
+ * Two kinds of view share it. **Categories** — offered, and the default, once
+ * a tracker has two or more Yes/No fields — reads those fields as the
+ * categories themselves: a cashback tracker's dollars by card, with whatever
+ * was filed under none of them in "Uncategorized". The per-field views split
+ * the total across one field's answers instead: the milk tracker's
+ * millilitres by bottle / formula / breast.
  */
 export function FieldBreakdownSection({
   tracker,
@@ -35,12 +41,19 @@ export function FieldBreakdownSection({
 }: FieldBreakdownSectionProps) {
   const core = useCore();
   const chartable = useMemo(() => chartableFields(fields), [fields]);
-  const [fieldId, setFieldId] = useState('');
+  const categories = hasCategories(fields);
+  // '' until the user picks: the default follows the field list rather than
+  // pinning to a field that may have just been renamed away.
+  const [view, setView] = useState('');
   const [selected, setSelected] = useState('all');
+  // A server older than the category route answers 404. Remember that and
+  // fall back to the per-field views, which it does have.
+  const [categoriesFailed, setCategoriesFailed] = useState(false);
 
-  // The dropdown's default follows the field list rather than pinning to a
-  // field that may have just been renamed away.
-  const active = chartable.find((f) => f.id === fieldId) ?? chartable[0] ?? null;
+  const offerCategories = categories && !categoriesFailed;
+  const field = chartable.find((f) => f.id === view) ?? null;
+  const byCategory = offerCategories && (view === CATEGORIES || !field);
+  const active = byCategory ? null : (field ?? chartable[0] ?? null);
 
   const options = useMemo(() => {
     // A tracker that never resets still deserves a way to scope the
@@ -51,7 +64,7 @@ export function FieldBreakdownSection({
       tracker,
       entries[0]?.occurred_at,
     );
-    // Only windows something was logged in — the rest are empty bars.
+    // Only windows something was logged in — the rest are empty pies.
     const instants = entries.map((e) => new Date(e.occurred_at).getTime());
     return windows.filter((o) => {
       const start = new Date(o.range.start).getTime();
@@ -70,31 +83,54 @@ export function FieldBreakdownSection({
   ]);
   const window = options.find((o) => o.value === selected);
 
-  const { data: slices } = useAsync(
-    () =>
-      active
-        ? core.stats.fieldBreakdown(tracker.id, active.id, window?.range)
-        : Promise.resolve([]),
-    [tracker.id, active?.id, window?.range.start, window?.range.end, refreshKey],
-  );
+  const { data: slices } = useAsync(async () => {
+    if (byCategory) {
+      try {
+        return await core.stats.categoryBreakdown(tracker.id, window?.range);
+      } catch {
+        setCategoriesFailed(true);
+        return [];
+      }
+    }
+    return active ? core.stats.fieldBreakdown(tracker.id, active.id, window?.range) : [];
+  }, [tracker.id, byCategory, active?.id, window?.range.start, window?.range.end, refreshKey]);
 
-  if (chartable.length === 0 || !active) return null;
+  if (chartable.length === 0 || (!byCategory && !active)) return null;
 
-  const rows = slices ?? [];
-  const total = rows.reduce((sum, s) => sum + s.total, 0);
-  const shares = percentShares(rows.map((s) => Math.max(0, s.total)));
+  const all = slices ?? [];
+  // A color belongs to a slice's place in the full list, so it doesn't change
+  // when the period does and another slice drops to zero.
+  const colored = all.map((slice, i) => ({ slice, color: fillFor(slice, i) }));
+  // Per field, every answer keeps its legend row even at zero. A dozen
+  // categories nothing was filed under would only bury the ones that matter.
+  // The ones that remain read largest first, with the two buckets that aren't
+  // a category of their own — several at once, and none — kept at the end.
+  const rows = byCategory
+    ? colored
+        .filter((r) => r.slice.count > 0)
+        .sort(
+          (a, b) =>
+            Number(a.slice.field_id === '') - Number(b.slice.field_id === '') ||
+            (a.slice.field_id === '' ? 0 : b.slice.total - a.slice.total),
+        )
+    : colored;
+  const total = rows.reduce((sum, r) => sum + r.slice.total, 0);
+  const shares = percentShares(rows.map((r) => Math.max(0, r.slice.total)));
+  const subject = byCategory ? 'category' : active!.name.toLowerCase();
+  const windowLabel = window ? centerLabel(window.label) : 'all time';
 
   return (
     <section className="detail__breakdown card">
       <div className="breakdown__head">
         <h2>Breakdown</h2>
         <div className="breakdown__selects">
-          {chartable.length > 1 && (
+          {chartable.length + (offerCategories ? 1 : 0) > 1 && (
             <select
               aria-label="Breakdown field"
-              value={active.id}
-              onChange={(e) => setFieldId(e.target.value)}
+              value={byCategory ? CATEGORIES : active!.id}
+              onChange={(e) => setView(e.target.value)}
             >
+              {offerCategories && <option value={CATEGORIES}>Categories</option>}
               {chartable.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
@@ -119,48 +155,30 @@ export function FieldBreakdownSection({
         </div>
       </div>
       <p className="muted breakdown__subtitle">
-        {tracker.name} by {active.name.toLowerCase()}
+        {tracker.name} by {subject}
         {window ? `, ${window.label.toLowerCase()}` : ''}.
       </p>
 
-      {total === 0 ? (
+      {total <= 0 ? (
         <p className="muted">
           {window ? 'Nothing logged in this period.' : 'Nothing logged yet.'}
         </p>
       ) : (
-        <>
-          <div
-            className="breakdown__bar"
-            role="img"
-            aria-label={rows
-              .filter((s) => s.total > 0)
-              .map((s, i) => `${s.label} ${shares[rows.indexOf(s)] ?? 0}%`)
-              .join(', ')}
-          >
-            {rows.map((slice, i) =>
-              slice.total > 0 ? (
-                <span
-                  key={slice.key || 'unset'}
-                  className="breakdown__segment"
-                  style={{
-                    width: `${shares[i]}%`,
-                    // The unanswered bucket is deliberately drab: it's the
-                    // absence of data, not another category.
-                    background: slice.key === '' ? 'var(--border)' : sliceColor(slice.color, i),
-                  }}
-                  title={`${slice.label}: ${formatValue(tracker, slice.total)} (${shares[i]}%)`}
-                />
-              ) : null,
-            )}
-          </div>
+        <div className="breakdown__body">
+          <BreakdownPie
+            tracker={tracker}
+            rows={rows}
+            shares={shares}
+            total={total}
+            subject={subject}
+            windowLabel={windowLabel}
+          />
           <ul className="breakdown__legend">
-            {rows.map((slice, i) => (
+            {rows.map(({ slice, color }, i) => (
               <li key={slice.key || 'unset'} className="breakdown__item">
                 <span
                   className="breakdown__swatch"
-                  style={{
-                    background: slice.key === '' ? 'var(--border)' : sliceColor(slice.color, i),
-                  }}
+                  style={{ background: color }}
                   aria-hidden="true"
                 />
                 <span className="breakdown__name">{slice.label}</span>
@@ -171,8 +189,117 @@ export function FieldBreakdownSection({
               </li>
             ))}
           </ul>
-        </>
+        </div>
       )}
     </section>
   );
+}
+
+interface PieRow {
+  slice: FieldBreakdownSlice;
+  color: string;
+}
+
+/**
+ * A slice's fill. The bucket for entries that named no category (or left the
+ * field blank) is deliberately drab — it's the absence of an answer, not one
+ * more category. "Multiple" is neutral for the same reason; it is the one
+ * keyed slice that stands for no field, which is how it's told apart.
+ */
+function fillFor(slice: FieldBreakdownSlice, index: number): string {
+  if (slice.key === '') return 'color-mix(in srgb, var(--muted) 45%, var(--surface))';
+  if (slice.field_id === '') return 'var(--muted)';
+  return sliceColor(slice.color, index);
+}
+
+/** Pie geometry (viewBox units) — the composition donut's, so the two match. */
+const SIZE = 160;
+const CENTER = SIZE / 2;
+const R_OUTER = 76;
+const R_INNER = 50;
+
+function BreakdownPie({
+  tracker,
+  rows,
+  shares,
+  total,
+  subject,
+  windowLabel,
+}: {
+  tracker: Tracker;
+  rows: PieRow[];
+  shares: number[];
+  total: number;
+  subject: string;
+  windowLabel: string;
+}) {
+  // Cumulative shares → one sector per slice with something in it. A negative
+  // total (a refund outweighing its category) can't be a share of a whole, so
+  // it draws nothing and the legend carries it.
+  const sum = rows.reduce((s, r) => s + Math.max(0, r.slice.total), 0);
+  let cursor = 0;
+  const arcs = rows.map((row, i) => {
+    const start = cursor;
+    cursor += Math.max(0, row.slice.total) / sum;
+    return { row, start, end: cursor, percent: shares[i]! };
+  });
+
+  return (
+    <svg
+      className="breakdown__pie"
+      viewBox={`0 0 ${SIZE} ${SIZE}`}
+      role="img"
+      aria-label={`${tracker.name} by ${subject} (${windowLabel}): ${arcs
+        .filter((a) => a.end > a.start)
+        .map((a) => `${a.row.slice.label} ${a.percent}%`)
+        .join(', ')}`}
+    >
+      {arcs.map(({ row, start, end, percent }) => {
+        if (end - start <= 0) return null;
+        const key = row.slice.key || 'unset';
+        const label = `${row.slice.label}: ${formatValue(tracker, row.slice.total)} (${percent}%)`;
+        // A slice that is the whole circle has coincident arc endpoints, so
+        // its path degenerates — draw the full ring as a stroked circle.
+        if (end - start >= 0.9999) {
+          return (
+            <circle
+              key={key}
+              cx={CENTER}
+              cy={CENTER}
+              r={(R_OUTER + R_INNER) / 2}
+              fill="none"
+              stroke={row.color}
+              strokeWidth={R_OUTER - R_INNER}
+            >
+              <title>{label}</title>
+            </circle>
+          );
+        }
+        return (
+          <path
+            key={key}
+            d={donutArcPath(start, end, CENTER, CENTER, R_OUTER, R_INNER)}
+            fill={row.color}
+            stroke="var(--surface)"
+            strokeWidth={2}
+          >
+            <title>{label}</title>
+          </path>
+        );
+      })}
+      <text x={CENTER} y={CENTER - 2} textAnchor="middle" className="composition__donut-total">
+        {formatValue(tracker, total)}
+      </text>
+      <text x={CENTER} y={CENTER + 16} textAnchor="middle" className="composition__donut-label">
+        {windowLabel}
+      </text>
+    </svg>
+  );
+}
+
+/** "This year" → "this year" under the number; date labels stay as-is. */
+function centerLabel(label: string): string {
+  return /^(This|Last|Today|Yesterday)/.test(label)
+    ? label.charAt(0).toLowerCase() + label.slice(1)
+    : label;
 }

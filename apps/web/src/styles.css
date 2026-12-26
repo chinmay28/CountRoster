@@ -2730,6 +2730,12 @@ input.txn__name:focus {
   border-color: var(--muted);
 }
 .pill__mark {
+  /* One width for the tick and the cross, so "Yes" — also the bolder of the
+     two — is reliably the widest a chip gets. QuickFields measures its rows
+     against that state. */
+  display: inline-block;
+  width: 0.9em;
+  text-align: center;
   font-weight: 700;
   line-height: 1;
 }
@@ -2758,6 +2764,63 @@ input.txn__name:focus {
 }
 .quick__fields .entry-fields__pills {
   justify-content: center;
+}
+/* Past two rows the answers fold into a menu (see QuickFields). Its button
+   takes a row of its own under them, centred like everything else here. */
+.quick__more {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin-top: 0.7rem;
+}
+.quick__more-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
+}
+/* The menu is holding an answer: bring the button forward so it isn't missed. */
+.quick__more-toggle--set {
+  color: var(--text);
+  border-color: var(--quick-accent, var(--primary));
+}
+.quick__more-count {
+  min-width: 1.3rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--quick-accent, var(--primary));
+  color: var(--quick-ink, var(--primary-ink));
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3rem;
+  text-align: center;
+}
+/* Floats over the control instead of pushing it down — the point of folding
+   the fields away was to keep the log button where the thumb expects it. */
+.quick__more-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  right: 0;
+  max-height: min(60vh, 22rem);
+  overflow-y: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+}
+.quick--painted .quick__more-menu {
+  background: var(--quick-accent);
+  border-color: color-mix(in srgb, var(--quick-ink) 40%, transparent);
+}
+.quick--painted .quick__more-count {
+  background: var(--quick-ink);
+  color: var(--quick-accent);
+}
+.quick--painted .quick__more-toggle--set {
+  border-color: color-mix(in srgb, var(--quick-ink) 80%, transparent);
 }
 /* On a painted screen the controls ride on the tracker's color. */
 .quick--painted .quick__fields .entry-fields__label {
@@ -2799,7 +2862,7 @@ input.txn__name:focus {
   color: var(--text);
 }
 
-/* The breakdown card: a stacked bar plus its legend. */
+/* The breakdown card: a pie plus its legend. */
 .breakdown__head {
   display: flex;
   flex-wrap: wrap;
@@ -2825,24 +2888,28 @@ input.txn__name:focus {
   margin: 0.25rem 0 0.75rem;
   font-size: 0.85rem;
 }
-.breakdown__bar {
+/* Side by side where there's room; on a phone the legend drops under the
+   pie, which centres itself over it. */
+.breakdown__body {
   display: flex;
-  height: 1.25rem;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--border);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem 1.5rem;
 }
-.breakdown__segment {
-  height: 100%;
-  /* Hairline gaps between segments so adjacent colors stay distinguishable. */
-  box-shadow: inset -1px 0 0 var(--surface);
+.breakdown__pie {
+  width: 160px;
+  height: 160px;
+  flex-shrink: 0;
 }
 .breakdown__legend {
   list-style: none;
-  margin: 0.75rem 0 0;
+  margin: 0;
   padding: 0;
   display: grid;
   gap: 0.4rem;
+  flex: 1;
+  min-width: min(100%, 16rem);
 }
 .breakdown__item {
   display: flex;

@@ -398,6 +398,8 @@ A derived tracker has no entries of its own, so defining fields on one is reject
 
 **Aggregation.** `StatsService.fieldBreakdown` splits a tracker's total across one field's answers (`GET /trackers/:id/stats/field-breakdown?field_id=…`). Every option is reported even at zero, so a legend doesn't reshuffle as the range moves, and entries that left the field blank land in their own `"Not set"` bucket rather than being folded into an answer they never gave. A `number` field has no distinct answers to group by and is rejected; a `text` field groups by distinct value, largest first.
 
+`StatsService.categoryBreakdown` (`GET /trackers/:id/stats/category-breakdown`) reads a tracker's `flag` fields as *categories* instead — a cashback tracker's dollars by which card earned them. Its buckets partition the entries, so they add up to the tracker's total: an entry belongs to the one flag it answered Yes, to `"Multiple"` (key `multiple`) when it answered Yes to several — crediting each would count it twice — and to `"Uncategorized"` (key `""`) when it answered Yes to none, which is where an entry lands by default since no field is mandatory. An explicit No is not a category. The detail page's Breakdown card draws either view as a pie, defaulting to categories once a tracker has two or more flags.
+
 > The pre-existing `tracker_options` table (migration 001) is unrelated and unused — it was an early sketch of the `choice` *tracker kind*, kept only because migrations are append-only and old backups must round-trip.
 
 ### 6.7 Per-tracker page layout (migration 008)
