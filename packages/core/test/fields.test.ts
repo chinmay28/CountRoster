@@ -368,3 +368,45 @@ describe('stats.fieldBreakdown()', () => {
     ]);
   });
 });
+
+describe('stats.categoryBreakdown()', () => {
+  it('partitions the total across the flag fields, with uncategorized the default', async () => {
+    const { app } = await makeTestApp();
+    const tracker = await app.trackers.create({ name: 'Cashback', kind: 'number', unit: 'USD' });
+    const fields = await app.fields.replace(tracker.id, [
+      { name: 'Amex', kind: 'flag' },
+      { name: 'Where', kind: 'text' },
+      { name: 'BofA', kind: 'flag' },
+    ]);
+    const amex = fields[0]!;
+    const bofa = fields[2]!;
+
+    await app.entries.log(tracker.id, { value: 100, fields: { [amex.id]: true } });
+    await app.entries.log(tracker.id, {
+      value: 50,
+      fields: { [amex.id]: true, [bofa.id]: false },
+    });
+    await app.entries.log(tracker.id, {
+      value: 40,
+      fields: { [amex.id]: true, [bofa.id]: true },
+    });
+    // An explicit No is not a category, and neither is no answer at all.
+    await app.entries.log(tracker.id, { value: 30, fields: { [bofa.id]: false } });
+    await app.entries.log(tracker.id, { value: 20 });
+
+    expect(await app.stats.categoryBreakdown(tracker.id)).toEqual([
+      { field_id: amex.id, key: amex.id, label: 'Amex', color: null, total: 150, count: 2 },
+      { field_id: bofa.id, key: bofa.id, label: 'BofA', color: null, total: 0, count: 0 },
+      { field_id: '', key: 'multiple', label: 'Multiple', color: null, total: 40, count: 1 },
+      { field_id: '', key: '', label: 'Uncategorized', color: null, total: 50, count: 2 },
+    ]);
+  });
+
+  it('is empty without flag fields and rejects an unknown tracker', async () => {
+    const { app } = await makeTestApp();
+    const tracker = await app.trackers.create({ name: 'Water', kind: 'count' });
+    await app.entries.log(tracker.id, { value: 1 });
+    expect(await app.stats.categoryBreakdown(tracker.id)).toEqual([]);
+    await expect(app.stats.categoryBreakdown('nope')).rejects.toThrow();
+  });
+});

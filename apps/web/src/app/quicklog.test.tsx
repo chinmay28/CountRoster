@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
@@ -649,5 +649,68 @@ describe('detail page', () => {
 
     await screen.findByText('Profit');
     expect(screen.queryByRole('link', { name: 'Quick log' })).not.toBeInTheDocument();
+  });
+});
+
+describe('quick log — many fields', () => {
+  // jsdom lays nothing out, so every chip reports the same top and the screen
+  // sees one row. Stand in for a phone that wraps the chips three to a row.
+  const PER_ROW = 3;
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const siblings = Array.from(this.parentElement?.children ?? []);
+      return Math.floor(siblings.indexOf(this) / PER_ROW) * 40;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function cards(names: string[]) {
+    const t = await test.createTracker({ name: 'Cashback', kind: 'number', unit: 'USD' });
+    const fields = await test.core.fields.replace(
+      t.id,
+      names.map((name) => ({ name, kind: 'flag' as const })),
+    );
+    return { t, fields };
+  }
+
+  it('keeps two rows of fields and folds the rest into a More menu', async () => {
+    const user = userEvent.setup();
+    const { t, fields } = await cards(['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'C1', 'C2']);
+    renderQuick(test, `/trackers/${t.id}/quick`);
+
+    // Two rows of three stay on the screen; the third row's fields don't.
+    expect(await screen.findByRole('button', { name: 'B3: not answered' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'C1: not answered' })).not.toBeInTheDocument();
+
+    const more = screen.getByRole('button', { name: /^More/ });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await user.click(more);
+    await user.click(screen.getByRole('button', { name: 'C2: not answered' }));
+    expect(screen.getByRole('button', { name: 'C2: yes' })).toBeInTheDocument();
+
+    // A tap outside puts the menu away, and the button says what it holds.
+    await user.click(screen.getByRole('button', { name: '5' }));
+    expect(screen.queryByRole('button', { name: 'C2: yes' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^More/ })).toHaveTextContent('More1');
+
+    // The folded answer still rides on the entry.
+    await user.click(screen.getByRole('button', { name: 'Log entry' }));
+    await waitFor(async () => {
+      const [entry] = await test.core.entries.forTracker(t.id);
+      expect(entry?.value).toBe(5);
+      expect(entry?.fields.map((v) => v.field_id)).toEqual([fields[7]!.id]);
+    });
+  });
+
+  it('shows no More button when the fields fit in two rows', async () => {
+    const { t } = await cards(['A1', 'A2', 'A3', 'B1', 'B2', 'B3']);
+    renderQuick(test, `/trackers/${t.id}/quick`);
+
+    expect(await screen.findByRole('button', { name: 'B3: not answered' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^More/ })).not.toBeInTheDocument();
   });
 });

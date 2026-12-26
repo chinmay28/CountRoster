@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { TrackerField, TrackerFieldOption } from '@countroster/core';
-import { fieldColumnBasis } from './fields.ts';
+import { fieldColumnBasis, fitRows, hasCategories, widestAnswers } from './fields.ts';
 
 function field(overrides: Partial<TrackerField> = {}): TrackerField {
   return {
@@ -61,5 +61,38 @@ describe('fieldColumnBasis', () => {
 
   it('leaves a number field room to type in', () => {
     expect(rem(fieldColumnBasis(field({ kind: 'number', name: 'Temp' })))).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe('fitRows', () => {
+  it('counts the items in the first rows of a wrapped line', () => {
+    // Three rows of 3, 2 and 4.
+    const tops = [0, 0, 0, 40, 40, 80, 80, 80, 80];
+    expect(fitRows(tops, 2)).toBe(5);
+    expect(fitRows(tops, 1)).toBe(3);
+  });
+
+  it('fits everything when the rows are within the limit', () => {
+    expect(fitRows([0, 0, 40], 2)).toBe(3);
+    expect(fitRows([], 2)).toBe(0);
+    // No layout at all (every top 0) reads as one row.
+    expect(fitRows([0, 0, 0, 0], 2)).toBe(4);
+  });
+});
+
+describe('hasCategories', () => {
+  it('needs at least two yes/no fields', () => {
+    const flag = (id: string) => field({ id });
+    expect(hasCategories([flag('a')])).toBe(false);
+    expect(hasCategories([flag('a'), field({ id: 't', kind: 'text' })])).toBe(false);
+    expect(hasCategories([flag('a'), flag('b')])).toBe(true);
+  });
+});
+
+describe('widestAnswers', () => {
+  it('answers every flag yes and leaves the rest blank', () => {
+    expect(
+      widestAnswers([field({ id: 'a' }), field({ id: 'n', kind: 'number' })]),
+    ).toEqual({ a: 1, n: null });
   });
 });

@@ -227,6 +227,11 @@ export function createApiClient(baseUrl = '/api'): ApiCore {
           end: range?.end,
         })}`,
       ),
+    categoryBreakdown: (trackerId, range) =>
+      request<FieldBreakdownSlice[]>(
+        'GET',
+        `/trackers/${trackerId}/stats/category-breakdown${rangeQuery(range)}`,
+      ),
   };
 
   return { trackers, fields, entries, notes, groups, stats, transactions };

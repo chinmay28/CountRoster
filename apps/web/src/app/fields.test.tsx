@@ -299,6 +299,43 @@ describe('breakdown card', () => {
     expect(rows[3]).toContain('1 entry');
   });
 
+  it('reads several yes/no fields as categories, uncategorized by default', async () => {
+    const user = userEvent.setup();
+    const tracker = await test.createTracker({ name: 'Cashback', kind: 'number', unit: 'USD' });
+    const [amex, bofa] = await test.core.fields.replace(tracker.id, [
+      { name: 'Amex', kind: 'flag' },
+      { name: 'BofA', kind: 'flag' },
+      { name: 'Venture', kind: 'flag' },
+    ]);
+    await test.core.entries.log(tracker.id, { value: 20, fields: { [amex!.id]: true } });
+    await test.core.entries.log(tracker.id, { value: 30, fields: { [bofa!.id]: true } });
+    await test.core.entries.log(tracker.id, { value: 50 });
+
+    renderApp(test, `/trackers/${tracker.id}`);
+
+    const card = (await screen.findByText('Breakdown')).closest('section')!;
+    // Categories is the default view, ahead of any single field's own split.
+    expect(within(card).getByLabelText('Breakdown field')).toHaveValue('categories');
+    await within(card).findByText('Uncategorized');
+    const rows = within(card).getAllByRole('listitem').map((li) => li.textContent);
+    // Largest first, uncategorized last, and nothing for the unused category.
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain('BofA');
+    expect(rows[0]).toContain('30%');
+    expect(rows[1]).toContain('Amex');
+    expect(rows[1]).toContain('20%');
+    expect(rows[2]).toContain('Uncategorized');
+    expect(rows[2]).toContain('50%');
+    expect(within(card).getByRole('img')).toHaveAccessibleName(
+      'Cashback by category (all time): BofA 30%, Amex 20%, Uncategorized 50%',
+    );
+
+    // One field's own Yes / No split is still a pick away.
+    await user.selectOptions(within(card).getByLabelText('Breakdown field'), amex!.id);
+    await within(card).findByText('Not set');
+    expect(within(card).getByText('Yes').closest('li')!.textContent).toContain('1 entry');
+  });
+
   it('stays hidden for a tracker with no fields', async () => {
     const tracker = await test.createTracker({ name: 'Water', kind: 'count' });
     await test.core.entries.log(tracker.id, { value: 1 });

@@ -124,6 +124,7 @@ export type {
   CompositionSlice,
   FieldBreakdownSlice,
 } from './aggregations/stats.js';
+export { CATEGORY_MULTIPLE_KEY } from './aggregations/stats.js';
 
 // Aggregation primitives
 export type { Bucket, BucketPeriod, PeriodWindow } from './aggregations/periods.js';

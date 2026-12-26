@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useCore } from '../app/CoreContext.tsx';
 import { useAsync } from '../app/useAsync.ts';
-import { EntryFieldsInput } from '../components/EntryFieldsInput.tsx';
+import { QuickFields } from '../components/QuickFields.tsx';
 import { QuickKeypadPanel } from '../components/QuickKeypadPanel.tsx';
 import { QuickTapPanel } from '../components/QuickTapPanel.tsx';
 import { datetimeInputLabel, formatValue, toDatetimeLocalValue } from '../lib/format.ts';
@@ -292,20 +292,17 @@ export function QuickLogPage() {
       {/* Above the control, so the details are answered on the way to the tap
           that commits them. */}
       {fields.length > 0 && mode !== 'readonly' && (
-        <div className="quick__fields">
-          <EntryFieldsInput
-            fields={fields}
-            answers={answers}
-            onChange={setAnswers}
-            disabled={busy}
-            /* A painted screen is already flooded with the tracker's color, so
-               filling a selected chip with it would hide the answer in the
-               ground. There the ink is the contrasting shade, so it's what an
-               answered chip fills with. */
-            accent={painted ? readableInk(tracker.color) : tracker.color}
-            compact
-          />
-        </div>
+        <QuickFields
+          fields={fields}
+          answers={answers}
+          onChange={setAnswers}
+          disabled={busy}
+          /* A painted screen is already flooded with the tracker's color, so
+             filling a selected chip with it would hide the answer in the
+             ground. There the ink is the contrasting shade, so it's what an
+             answered chip fills with. */
+          accent={painted ? readableInk(tracker.color) : tracker.color}
+        />
       )}
 
       {mode === 'readonly' ? (

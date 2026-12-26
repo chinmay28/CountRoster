@@ -227,3 +227,56 @@ func TestStatsFieldBreakdownRoute(t *testing.T) {
 		t.Errorf("expected 404 for an unknown field, got %d", status)
 	}
 }
+
+func TestStatsCategoryBreakdownRoute(t *testing.T) {
+	c := &client{t: t, base: newServer(t).URL}
+
+	var tracker m
+	c.postJSON("/api/trackers", m{"name": "Cashback", "kind": "number", "unit": "USD"}, &tracker)
+	id := tracker["id"].(string)
+
+	// Before any field exists there is nothing to split by: [] rather than null.
+	var empty []m
+	if status := c.getJSON("/api/trackers/"+id+"/stats/category-breakdown", &empty); status != 200 {
+		t.Fatalf("empty breakdown status %d", status)
+	}
+	if empty == nil || len(empty) != 0 {
+		t.Errorf("expected [], got %v", empty)
+	}
+
+	var fields []m
+	putJSON(t, c, "/api/trackers/"+id+"/fields", m{"fields": []m{
+		{"name": "Amex", "kind": "flag"},
+		{"name": "BofA", "kind": "flag"},
+	}}, &fields)
+	amex, bofa := fields[0]["id"].(string), fields[1]["id"].(string)
+
+	c.postJSON("/api/trackers/"+id+"/entries", m{"value": 120, "fields": m{amex: true}}, nil)
+	c.postJSON("/api/trackers/"+id+"/entries", m{"value": 80, "fields": m{amex: true, bofa: true}}, nil)
+	c.postJSON("/api/trackers/"+id+"/entries", m{"value": 30}, nil)
+
+	var slices []m
+	if status := c.getJSON("/api/trackers/"+id+"/stats/category-breakdown", &slices); status != 200 {
+		t.Fatalf("breakdown status %d", status)
+	}
+	if len(slices) != 4 {
+		t.Fatalf("expected 2 categories + Multiple + Uncategorized, got %v", slices)
+	}
+	if slices[0]["field_id"] != amex || slices[0]["key"] != amex || slices[0]["label"] != "Amex" ||
+		slices[0]["total"] != 120.0 || slices[0]["count"] != 1.0 || slices[0]["color"] != nil {
+		t.Errorf("first slice wrong: %v", slices[0])
+	}
+	if slices[1]["label"] != "BofA" || slices[1]["total"] != 0.0 {
+		t.Errorf("empty category should still be reported: %v", slices[1])
+	}
+	if slices[2]["key"] != "multiple" || slices[2]["field_id"] != "" || slices[2]["total"] != 80.0 {
+		t.Errorf("multiple bucket wrong: %v", slices[2])
+	}
+	if slices[3]["key"] != "" || slices[3]["label"] != "Uncategorized" || slices[3]["total"] != 30.0 {
+		t.Errorf("uncategorized bucket wrong: %v", slices[3])
+	}
+
+	if status := c.getJSON("/api/trackers/nope/stats/category-breakdown", nil); status != 404 {
+		t.Errorf("expected 404 for an unknown tracker, got %d", status)
+	}
+}

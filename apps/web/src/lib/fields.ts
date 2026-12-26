@@ -21,6 +21,10 @@ const OPTION_PALETTE = [
   '#61A664',
   '#D4A5C4',
   '#B08968',
+  '#E9C46A',
+  '#5C7AEA',
+  '#B7C75B',
+  '#F08BB4',
 ];
 
 /** A stable color for a breakdown slice: the option's own, else the palette. */
@@ -161,4 +165,41 @@ export function fieldColumnBasis(field: TrackerField): string {
 /** Fields a breakdown can chart — a number field has no distinct answers. */
 export function chartableFields(fields: readonly TrackerField[]): TrackerField[] {
   return fields.filter((f) => f.kind !== 'number');
+}
+
+/**
+ * Whether a tracker's Yes/No fields read as categories — the "by category"
+ * view of the breakdown card. One flag alone is a question, not a set of
+ * categories; its own Yes / No split says everything there is to say.
+ */
+export function hasCategories(fields: readonly TrackerField[]): boolean {
+  return fields.filter((f) => f.kind === 'flag').length >= 2;
+}
+
+/**
+ * How many leading items of a wrapping row fit in its first `maxRows` rows,
+ * given each item's top offset in layout order. Items on one row share a top,
+ * so every new value starts a row; anything past the last allowed row — and
+ * everything after it — is overflow.
+ */
+export function fitRows(tops: readonly number[], maxRows: number): number {
+  let rows = 0;
+  let last: number | null = null;
+  for (let i = 0; i < tops.length; i++) {
+    if (tops[i] !== last) {
+      rows += 1;
+      last = tops[i]!;
+      if (rows > maxRows) return i;
+    }
+  }
+  return tops.length;
+}
+
+/**
+ * Answers that draw every Yes/No chip at its widest (the ticked, bold "Yes").
+ * The quick screen measures its rows against these, so a chip that fits can't
+ * be pushed onto another row later by being answered.
+ */
+export function widestAnswers(fields: readonly TrackerField[]): FieldAnswers {
+  return Object.fromEntries(fields.map((f) => [f.id, f.kind === 'flag' ? 1 : null]));
 }
