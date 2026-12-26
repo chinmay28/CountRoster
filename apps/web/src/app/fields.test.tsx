@@ -8,6 +8,7 @@ import { HomePage } from '../pages/HomePage.tsx';
 import { TrackerDetailPage } from '../pages/TrackerDetailPage.tsx';
 import { TrackerFormPage } from '../pages/TrackerFormPage.tsx';
 import { QuickLogPage } from '../pages/QuickLogPage.tsx';
+import { centerFontSize } from '../components/FieldBreakdownSection.tsx';
 import { makeTestCore, type TestCore } from '../test/makeTestCore.ts';
 
 function renderApp(test: TestCore, initialPath = '/') {
@@ -334,6 +335,27 @@ describe('breakdown card', () => {
     await user.selectOptions(within(card).getByLabelText('Breakdown field'), amex!.id);
     await within(card).findByText('Not set');
     expect(within(card).getByText('Yes').closest('li')!.textContent).toContain('1 entry');
+  });
+
+  it('shows the total to the cent, set smaller rather than cut short', async () => {
+    const tracker = await test.createTracker({ name: 'Cashback', kind: 'number', unit: '$' });
+    const [amex] = await test.core.fields.replace(tracker.id, [
+      { name: 'Amex', kind: 'flag' },
+      { name: 'BofA', kind: 'flag' },
+    ]);
+    await test.core.entries.log(tracker.id, { value: 186.75, fields: { [amex!.id]: true } });
+    await test.core.entries.log(tracker.id, { value: 14341.33 });
+
+    renderApp(test, `/trackers/${tracker.id}`);
+
+    const card = (await screen.findByText('Breakdown')).closest('section')!;
+    await within(card).findByText('Uncategorized');
+    expect(within(card).getByText('$14,528.08')).toBeInTheDocument();
+
+    // A short figure keeps the stylesheet's size; a long one shrinks to fit.
+    expect(centerFontSize('$950')).toBe(18);
+    expect(centerFontSize('$14,528.08')).toBeLessThan(18);
+    expect(centerFontSize('$14,528.08') * 0.6 * '$14,528.08'.length).toBeLessThanOrEqual(88);
   });
 
   it('stays hidden for a tracker with no fields', async () => {

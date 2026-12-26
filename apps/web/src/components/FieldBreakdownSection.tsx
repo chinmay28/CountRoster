@@ -244,6 +244,9 @@ function BreakdownPie({
     return { row, start, end: cursor, percent: shares[i]! };
   });
 
+  // The total is shown to the cent, exactly as the legend's rows are.
+  const centerText = formatValue(tracker, total);
+
   return (
     <svg
       className="breakdown__pie"
@@ -287,14 +290,35 @@ function BreakdownPie({
           </path>
         );
       })}
-      <text x={CENTER} y={CENTER - 2} textAnchor="middle" className="composition__donut-total">
-        {formatValue(tracker, total)}
+      <text
+        x={CENTER}
+        y={CENTER - 2}
+        textAnchor="middle"
+        className="composition__donut-total"
+        style={{ fontSize: centerFontSize(centerText) }}
+      >
+        {centerText}
       </text>
       <text x={CENTER} y={CENTER + 16} textAnchor="middle" className="composition__donut-label">
         {windowLabel}
       </text>
     </svg>
   );
+}
+
+/**
+ * The font size (viewBox units) at which the total fits inside the ring. It
+ * is never rounded or abbreviated to fit — "$14,528.08" keeps its cents — so
+ * a long figure is set smaller instead of running over the slices.
+ */
+export function centerFontSize(text: string): number {
+  /** The stylesheet's size for a figure short enough not to need this. */
+  const FULL = 18;
+  /** Width the hole offers at the text's height, clear of the ring. */
+  const ROOM = 2 * R_INNER - 12;
+  /** Average advance of a bold digit, as a fraction of the font size. */
+  const ADVANCE = 0.6;
+  return Math.min(FULL, Math.floor((ROOM / (Math.max(1, text.length) * ADVANCE)) * 10) / 10);
 }
 
 /** "This year" → "this year" under the number; date labels stay as-is. */
