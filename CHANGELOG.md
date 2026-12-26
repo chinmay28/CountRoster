@@ -14,6 +14,27 @@ push to `main` is not a release. A `v*` tag (or a `release/v*` branch) works
 too. A heading must name the tag exactly — the workflow refuses to publish a tag
 that isn't the version its commit builds, or one this file doesn't name.
 
+## v2026.12.134 — a pie by category, and a quick-log screen that stays put
+
+**Downloads:** `countroster-linux-arm64` (the server, `.sha256` beside it) and
+**`countroster-android.apk`**, the Android app — the same web client, so
+everything below is in both. **Upgrade the server before the phone app:** a
+synced app from this release refuses an older server (`api_level` 3).
+
+- **Breakdown is a pie.** The card draws what share of the total each slice
+  accounts for, with the total, to the cent, in the middle.
+- **Categories.** A tracker with two or more Yes/No fields gets a
+  **Categories** view, and it is the default: each field is a category — a
+  cashback tracker's dollars by card — largest first. Entries filed under none
+  land in **Uncategorized**, and entries ticked for several in **Multiple**,
+  so the slices always add up to the tracker's total
+  (`GET /api/trackers/{id}/stats/category-breakdown`). One field's own
+  Yes / No split is still in the dropdown.
+- **Quick log keeps two rows of fields.** The rest fold into a **More** menu
+  that floats over the keypad instead of pushing it down, and the button
+  counts the answers it is holding. The fields that stay are the first ones
+  in the tracker's own order.
+
 ## v2026.12.131 — Settings, and the mode switch moves into it
 
 **Downloads:** `countroster-linux-arm64` (the server, `.sha256` beside it) and
