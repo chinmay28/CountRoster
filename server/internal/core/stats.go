@@ -518,13 +518,21 @@ func (s *StatsService) FieldBreakdown(trackerID, fieldID string, r TimeRange) ([
 // doesn't reshuffle as the range moves; "Multiple" and "Uncategorized" appear
 // only when something landed in them. A tracker with no flag fields has no
 // categories, and the result is empty.
+//
+// A derived tracker has no fields of its own; its categories are its sources'
+// flag fields matched by name — see derivedCategoryBreakdown.
 func (s *StatsService) CategoryBreakdown(trackerID string, r TimeRange) ([]FieldBreakdownSlice, error) {
-	trackers, err := s.st.Query(`SELECT id FROM trackers WHERE id = ?`, trackerID)
+	trackers, err := s.st.Query(
+		`SELECT is_derived, is_snapshot FROM trackers WHERE id = ?`, trackerID)
 	if err != nil {
 		return nil, err
 	}
 	if len(trackers) == 0 {
 		return nil, &NotFoundError{Kind: "Tracker", ID: trackerID}
+	}
+	if asInt(trackers[0].Get("is_derived")) == 1 {
+		return s.derivedCategoryBreakdown(
+			trackerID, asInt(trackers[0].Get("is_snapshot")) == 1, r)
 	}
 	flags, err := s.st.Query(
 		`SELECT id, name FROM tracker_fields WHERE tracker_id = ? AND kind = 'flag'

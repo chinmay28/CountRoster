@@ -402,6 +402,60 @@ describe('stats.categoryBreakdown()', () => {
     ]);
   });
 
+  it("splits a derived tracker's total across its sources' flags, matched by name", async () => {
+    const { app } = await makeTestApp();
+    const amex = await app.trackers.create({ name: 'Amex', kind: 'number' });
+    const bofa = await app.trackers.create({ name: 'BofA', kind: 'number' });
+    const af = await app.fields.replace(amex.id, [
+      { name: 'Groceries', kind: 'flag' },
+      { name: 'Gas', kind: 'flag' },
+    ]);
+    const bf = await app.fields.replace(bofa.id, [
+      { name: 'Travel', kind: 'flag' },
+      { name: 'gas', kind: 'flag' },
+      { name: 'GROCERIES', kind: 'flag' },
+    ]);
+    await app.entries.log(amex.id, { value: 100, fields: { [af[0]!.id]: true } });
+    await app.entries.log(amex.id, { value: 10, fields: { [af[1]!.id]: true } });
+    await app.entries.log(amex.id, {
+      value: 5,
+      fields: { [af[0]!.id]: true, [af[1]!.id]: true },
+    });
+    await app.entries.log(amex.id, { value: 3, fields: { [af[0]!.id]: false } });
+    await app.entries.log(bofa.id, { value: 40, fields: { [bf[2]!.id]: true } });
+    await app.entries.log(bofa.id, { value: 7, fields: { [bf[0]!.id]: true } });
+    await app.entries.log(bofa.id, { value: 2 });
+
+    const total = await app.trackers.create({
+      name: 'Spending',
+      kind: 'number',
+      links: [
+        { source_id: amex.id, coefficient: 1 },
+        { source_id: bofa.id, coefficient: 2 },
+      ],
+    });
+
+    // Keyed and labelled by the first field carrying the name; BofA doubles.
+    expect(await app.stats.categoryBreakdown(total.id)).toEqual([
+      { field_id: af[0]!.id, key: af[0]!.id, label: 'Groceries', color: null, total: 180, count: 2 },
+      { field_id: af[1]!.id, key: af[1]!.id, label: 'Gas', color: null, total: 10, count: 1 },
+      { field_id: bf[0]!.id, key: bf[0]!.id, label: 'Travel', color: null, total: 14, count: 1 },
+      { field_id: '', key: 'multiple', label: 'Multiple', color: null, total: 5, count: 1 },
+      { field_id: '', key: '', label: 'Uncategorized', color: null, total: 7, count: 2 },
+    ]);
+
+    // Levels don't sum, so a derived snapshot has nothing to partition.
+    const level = await app.trackers.create({ name: 'Level', kind: 'number', is_snapshot: 1 });
+    await app.fields.replace(level.id, [{ name: 'A', kind: 'flag' }]);
+    const combined = await app.trackers.create({
+      name: 'Combined',
+      kind: 'number',
+      is_snapshot: 1,
+      links: [{ source_id: level.id, coefficient: 1 }],
+    });
+    expect(await app.stats.categoryBreakdown(combined.id)).toEqual([]);
+  });
+
   it('is empty without flag fields and rejects an unknown tracker', async () => {
     const { app } = await makeTestApp();
     const tracker = await app.trackers.create({ name: 'Water', kind: 'count' });

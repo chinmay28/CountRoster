@@ -554,11 +554,15 @@ class StatsServiceImpl implements StatsService {
     trackerId: string,
     range: TimeRange = {},
   ): Promise<FieldBreakdownSlice[]> {
-    const trackers = await this.storage.query<{ id: string }>(
-      `SELECT id FROM trackers WHERE id = ?`,
+    const trackers = await this.storage.query<{ is_derived: number; is_snapshot: number }>(
+      `SELECT is_derived, is_snapshot FROM trackers WHERE id = ?`,
       [trackerId],
     );
-    if (trackers.length === 0) throw new TrackerNotFoundError(trackerId);
+    const tracker = trackers[0];
+    if (!tracker) throw new TrackerNotFoundError(trackerId);
+    if (tracker.is_derived === 1) {
+      return this.derivedCategoryBreakdown(trackerId, tracker.is_snapshot === 1, range);
+    }
     const flags = await this.storage.query<{ id: string; name: string }>(
       `SELECT id, name FROM tracker_fields WHERE tracker_id = ? AND kind = 'flag'
         ORDER BY sort_order ASC, id ASC`,
@@ -616,6 +620,102 @@ class StatsServiceImpl implements StatsService {
     if (none && none.count > 0) {
       out.push({ field_id: '', key: '', label: 'Uncategorized', color: null, ...none });
     }
+    return out;
+  }
+
+  /**
+   * `categoryBreakdown` for a derived tracker: its total — every source
+   * entry, weighted by its link's coefficient — split across the categories
+   * its sources share. A derived tracker defines no fields of its own, so its
+   * categories are its sources' Yes/No fields matched by name (case and
+   * surrounding space aside), in the order the sources introduce them; a
+   * category's key is the id of the first field carrying its name.
+   *
+   * The contract is otherwise the same: the buckets partition the source
+   * entries, every category is reported even at zero, an entry that said Yes
+   * to several *different* categories is "Multiple", and one that said Yes to
+   * none — including every entry of a source that lacks the category — is
+   * "Uncategorized". A derived snapshot combines levels, which don't sum
+   * across entries, so its result is empty.
+   */
+  private async derivedCategoryBreakdown(
+    trackerId: string,
+    isSnapshot: boolean,
+    range: TimeRange,
+  ): Promise<FieldBreakdownSlice[]> {
+    if (isSnapshot) return [];
+    const flags = await this.storage.query<{ id: string; name: string }>(
+      `SELECT f.id AS id, f.name AS name
+         FROM tracker_links l
+         JOIN tracker_fields f ON f.tracker_id = l.source_id
+        WHERE l.tracker_id = ? AND f.kind = 'flag'
+        ORDER BY l.sort_order ASC, l.created_at ASC, f.sort_order ASC, f.id ASC`,
+      [trackerId],
+    );
+    const out: FieldBreakdownSlice[] = [];
+    const byName = new Map<string, FieldBreakdownSlice>();
+    const byField = new Map<string, FieldBreakdownSlice>();
+    for (const f of flags) {
+      const nameKey = f.name.trim().toLowerCase();
+      let slice = byName.get(nameKey);
+      if (!slice) {
+        slice = { field_id: f.id, key: f.id, label: f.name, color: null, total: 0, count: 0 };
+        byName.set(nameKey, slice);
+        out.push(slice);
+      }
+      byField.set(f.id, slice);
+    }
+    if (out.length === 0) return out;
+
+    // julianday compares instants, since occurred_at carries a local offset.
+    const where: string[] = ['l.tracker_id = ?'];
+    const params: SqlParam[] = [trackerId];
+    if (range.start !== undefined) {
+      where.push('julianday(e.occurred_at) >= julianday(?)');
+      params.push(range.start);
+    }
+    if (range.end !== undefined) {
+      where.push('julianday(e.occurred_at) < julianday(?)');
+      params.push(range.end);
+    }
+    // Entries are grouped by the exact set of flags they said Yes to, and the
+    // sets are folded into categories here, where the name matching lives.
+    const rows = await this.storage.query<{ field_ids: string; total: number; count: number }>(
+      `SELECT COALESCE(y.field_ids, '') AS field_ids,
+              COALESCE(SUM(e.value * l.coefficient), 0) AS total,
+              COUNT(e.id) AS count
+         FROM tracker_links l
+         JOIN entries e ON e.tracker_id = l.source_id
+         LEFT JOIN (SELECT v.entry_id AS entry_id,
+                           group_concat(v.field_id) AS field_ids
+                      FROM entry_field_values v
+                      JOIN tracker_fields f ON f.id = v.field_id
+                     WHERE f.kind = 'flag' AND v.number_value <> 0
+                     GROUP BY v.entry_id) y
+           ON y.entry_id = e.id
+        WHERE ${where.join(' AND ')}
+        GROUP BY field_ids`,
+      params,
+    );
+
+    const multiple: FieldBreakdownSlice = {
+      field_id: '', key: CATEGORY_MULTIPLE_KEY, label: 'Multiple', color: null, total: 0, count: 0,
+    };
+    const none: FieldBreakdownSlice = {
+      field_id: '', key: '', label: 'Uncategorized', color: null, total: 0, count: 0,
+    };
+    for (const row of rows) {
+      const hit = new Set<FieldBreakdownSlice>();
+      for (const id of row.field_ids.split(',')) {
+        const slice = byField.get(id);
+        if (slice) hit.add(slice);
+      }
+      const target = hit.size === 0 ? none : hit.size === 1 ? [...hit][0]! : multiple;
+      target.total += row.total;
+      target.count += row.count;
+    }
+    if (multiple.count > 0) out.push(multiple);
+    if (none.count > 0) out.push(none);
     return out;
   }
 }
