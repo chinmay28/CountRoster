@@ -58,6 +58,55 @@ async function profitFixture() {
 }
 
 describe('derived tracker detail', () => {
+  it("breaks the total down by the categories its sources' flags share", async () => {
+    const amex = await test.createTracker({ name: 'Amex', kind: 'number' });
+    const bofa = await test.createTracker({ name: 'BofA', kind: 'number' });
+    const [aGroceries, aGas] = await test.core.fields.replace(amex.id, [
+      { name: 'Groceries', kind: 'flag' },
+      { name: 'Gas', kind: 'flag' },
+    ]);
+    const [bGas, bGroceries] = await test.core.fields.replace(bofa.id, [
+      { name: 'gas', kind: 'flag' },
+      { name: 'groceries', kind: 'flag' },
+    ]);
+    await test.core.entries.log(amex.id, { value: 20, fields: { [aGroceries!.id]: true } });
+    await test.core.entries.log(amex.id, { value: 30, fields: { [aGas!.id]: true } });
+    await test.core.entries.log(bofa.id, { value: 20, fields: { [bGroceries!.id]: true } });
+    await test.core.entries.log(bofa.id, { value: 10, fields: { [bGas!.id]: false } });
+    await test.core.entries.log(bofa.id, { value: 20 });
+    const spending = await test.createTracker({
+      name: 'Spending',
+      kind: 'number',
+      links: [
+        { source_id: amex.id, coefficient: 1 },
+        { source_id: bofa.id, coefficient: 1 },
+      ],
+    });
+
+    renderApp(test, `/trackers/${spending.id}`);
+
+    const card = (await screen.findByRole('heading', { name: 'Breakdown' })).closest('section')!;
+    await within(card).findByText('Uncategorized');
+    // Categories only: a derived tracker has no field of its own to pick.
+    expect(within(card).queryByLabelText('Breakdown field')).toBeNull();
+    const rows = within(card).getAllByRole('listitem').map((li) => li.textContent);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain('Groceries');
+    expect(rows[0]).toContain('2 entries');
+    expect(rows[1]).toContain('Gas');
+    expect(rows[2]).toContain('Uncategorized');
+    expect(within(card).getByRole('img')).toHaveAccessibleName(
+      'Spending by category (all time): Groceries 40%, Gas 30%, Uncategorized 30%',
+    );
+  });
+
+  it('has no breakdown card when its sources share no categories', async () => {
+    const { profit } = await profitFixture();
+    renderApp(test, `/trackers/${profit.id}`);
+    await screen.findByRole('heading', { name: /derived from/i });
+    expect(screen.queryByRole('heading', { name: 'Breakdown' })).toBeNull();
+  });
+
   it('shows the computed total, the sources, and no log form', async () => {
     const { profit } = await profitFixture();
     renderApp(test, `/trackers/${profit.id}`);

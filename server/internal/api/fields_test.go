@@ -280,3 +280,54 @@ func TestStatsCategoryBreakdownRoute(t *testing.T) {
 		t.Errorf("expected 404 for an unknown tracker, got %d", status)
 	}
 }
+
+// A derived tracker answers the same route with its sources' flags, matched
+// by name, in the same wire shape.
+func TestStatsCategoryBreakdownRouteDerived(t *testing.T) {
+	c := &client{t: t, base: newServer(t).URL}
+
+	flagged := func(name string, flags ...string) (id string, fieldIDs []string) {
+		var tracker m
+		c.postJSON("/api/trackers", m{"name": name, "kind": "number"}, &tracker)
+		id = tracker["id"].(string)
+		defs := make([]m, len(flags))
+		for i, f := range flags {
+			defs[i] = m{"name": f, "kind": "flag"}
+		}
+		var fields []m
+		putJSON(t, c, "/api/trackers/"+id+"/fields", m{"fields": defs}, &fields)
+		for _, f := range fields {
+			fieldIDs = append(fieldIDs, f["id"].(string))
+		}
+		return id, fieldIDs
+	}
+	amex, af := flagged("Amex", "Groceries", "Gas")
+	bofa, bf := flagged("BofA", "gas", "groceries")
+	c.postJSON("/api/trackers/"+amex+"/entries", m{"value": 100, "fields": m{af[0]: true}}, nil)
+	c.postJSON("/api/trackers/"+bofa+"/entries", m{"value": 40, "fields": m{bf[1]: true}}, nil)
+	c.postJSON("/api/trackers/"+bofa+"/entries", m{"value": 5}, nil)
+
+	var derived m
+	c.postJSON("/api/trackers", m{"name": "Spending", "kind": "number", "links": []m{
+		{"source_id": amex, "coefficient": 1},
+		{"source_id": bofa, "coefficient": 1},
+	}}, &derived)
+
+	var slices []m
+	if status := c.getJSON("/api/trackers/"+derived["id"].(string)+"/stats/category-breakdown", &slices); status != 200 {
+		t.Fatalf("breakdown status %d", status)
+	}
+	if len(slices) != 3 {
+		t.Fatalf("expected 2 categories + Uncategorized, got %v", slices)
+	}
+	if slices[0]["field_id"] != af[0] || slices[0]["key"] != af[0] || slices[0]["label"] != "Groceries" ||
+		slices[0]["total"] != 140.0 || slices[0]["count"] != 2.0 || slices[0]["color"] != nil {
+		t.Errorf("merged category wrong: %v", slices[0])
+	}
+	if slices[1]["label"] != "Gas" || slices[1]["total"] != 0.0 {
+		t.Errorf("empty category should still be reported: %v", slices[1])
+	}
+	if slices[2]["key"] != "" || slices[2]["field_id"] != "" || slices[2]["total"] != 5.0 {
+		t.Errorf("uncategorized bucket wrong: %v", slices[2])
+	}
+}

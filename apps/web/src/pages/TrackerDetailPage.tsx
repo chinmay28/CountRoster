@@ -5,7 +5,10 @@ import { useHiddenMode } from '../app/HiddenMode.tsx';
 import { useAsync } from '../app/useAsync.ts';
 import { CompositionSection } from '../components/CompositionSection.tsx';
 import { EntryFieldsInput } from '../components/EntryFieldsInput.tsx';
-import { FieldBreakdownSection } from '../components/FieldBreakdownSection.tsx';
+import {
+  FieldBreakdownSection,
+  hasCategorySlices,
+} from '../components/FieldBreakdownSection.tsx';
 import { EntryList } from '../components/EntryList.tsx';
 import { EntryTable } from '../components/EntryTable.tsx';
 import { MultiLogPanel } from '../components/MultiLogPanel.tsx';
@@ -66,15 +69,21 @@ export function TrackerDetailPage() {
         entries: [],
         notes: [],
         fields: [],
+        categorized: false,
         links: [],
         sourceNames: new Map(),
       };
     }
-    const [entries, notes, fields] = await Promise.all([
+    const [entries, notes, fields, categorized] = await Promise.all([
       core.entries.forTracker(id),
       core.notes.forTracker(id),
       // A derived tracker's rows belong to its sources, so it has no fields.
       tracker.is_derived === 1 ? Promise.resolve([]) : core.fields.list(id),
+      // What it can have is categories: its sources' Yes/No fields, matched
+      // by name. A server too old to answer simply has none to show.
+      tracker.is_derived === 1
+        ? core.stats.categoryBreakdown(id).then(hasCategorySlices, () => false)
+        : Promise.resolve(false),
     ]);
     // For a derived tracker, also resolve its source operands (which may be
     // archived) so the detail can show what it's computed from.
@@ -88,7 +97,7 @@ export function TrackerDetailPage() {
       links = linkRows;
       sourceNames = new Map(all.map((t) => [t.id, t.name]));
     }
-    return { tracker, entries, notes, fields, links, sourceNames };
+    return { tracker, entries, notes, fields, categorized, links, sourceNames };
   }, [id, hiddenMode]);
 
   const [customValue, setCustomValue] = useState('');
@@ -140,7 +149,7 @@ export function TrackerDetailPage() {
     );
   }
 
-  const { tracker, entries, notes, fields, links, sourceNames } = data;
+  const { tracker, entries, notes, fields, categorized, links, sourceNames } = data;
   const isDerived = tracker.is_derived === 1;
   const isSnapshot = tracker.is_snapshot === 1;
   const total = sumValues(entries);
@@ -217,7 +226,7 @@ export function TrackerDetailPage() {
   const available: SectionKey[] = [
     'summary',
     ...(isDerived ? (['derivation', 'composition'] as const) : []),
-    ...(fields.length > 0 ? (['fields'] as const) : []),
+    ...(fields.length > 0 || categorized ? (['fields'] as const) : []),
     'trends',
     ...(isDerived ? [] : (['log'] as const)),
     'entries',

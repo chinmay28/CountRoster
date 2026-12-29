@@ -32,6 +32,10 @@ const CATEGORIES = 'categories';
  * was filed under none of them in "Uncategorized". The per-field views split
  * the total across one field's answers instead: the milk tracker's
  * millilitres by bottle / formula / breast.
+ *
+ * A derived tracker has no fields of its own, so it gets the categories view
+ * alone: its sources' Yes/No fields, matched by name, as the server reports
+ * them — a household's spending by category across each card's tracker.
  */
 export function FieldBreakdownSection({
   tracker,
@@ -50,7 +54,8 @@ export function FieldBreakdownSection({
   // fall back to the per-field views, which it does have.
   const [categoriesFailed, setCategoriesFailed] = useState(false);
 
-  const offerCategories = categories && !categoriesFailed;
+  const derived = tracker.is_derived === 1;
+  const offerCategories = (categories || derived) && !categoriesFailed;
   const field = chartable.find((f) => f.id === view) ?? null;
   const byCategory = offerCategories && (view === CATEGORIES || !field);
   const active = byCategory ? null : (field ?? chartable[0] ?? null);
@@ -95,9 +100,13 @@ export function FieldBreakdownSection({
     return active ? core.stats.fieldBreakdown(tracker.id, active.id, window?.range) : [];
   }, [tracker.id, byCategory, active?.id, window?.range.start, window?.range.end, refreshKey]);
 
-  if (chartable.length === 0 || (!byCategory && !active)) return null;
-
   const all = slices ?? [];
+  // What a derived tracker's categories are is the server's to say, so the
+  // card waits for the answer; it follows the same rule as a tracker's own
+  // fields — one category alone is not a set of them.
+  if (derived ? !byCategory || !hasCategorySlices(all) : chartable.length === 0) return null;
+  if (!byCategory && !active) return null;
+
   // A color belongs to a slice's place in the full list, so it doesn't change
   // when the period does and another slice drops to zero.
   const colored = all.map((slice, i) => ({ slice, color: fillFor(slice, i) }));
@@ -319,6 +328,15 @@ export function centerFontSize(text: string): number {
   /** Average advance of a bold digit, as a fraction of the font size. */
   const ADVANCE = 0.6;
   return Math.min(FULL, Math.floor((ROOM / (Math.max(1, text.length) * ADVANCE)) * 10) / 10);
+}
+
+/**
+ * Whether a category breakdown names enough categories to be worth a pie:
+ * two or more, not counting the "Multiple" and "Uncategorized" buckets. Every
+ * category is reported even at zero, so the answer doesn't depend on the range.
+ */
+export function hasCategorySlices(slices: readonly FieldBreakdownSlice[]): boolean {
+  return slices.filter((s) => s.field_id !== '').length >= 2;
 }
 
 /** "This year" → "this year" under the number; date labels stay as-is. */
