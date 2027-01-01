@@ -20,6 +20,19 @@ describe('percentShares', () => {
   it('returns zeros when nothing has been logged', () => {
     expect(percentShares([0, 0])).toEqual([0, 0]);
   });
+
+  it('keeps the sign of a negative value, as a share of the net sum', () => {
+    // Net 100: the positives overshoot and the negative pulls it back.
+    expect(percentShares([150, -50])).toEqual([150, -50]);
+    const shares = percentShares([2039.3, 1459.55, 454.49, -95, -1039.5, -185]);
+    expect(shares.reduce((s, v) => s + v, 0)).toBe(100);
+    expect(shares.slice(3).every((v) => v < 0)).toBe(true);
+  });
+
+  it('returns zeros when the values net to nothing or less', () => {
+    expect(percentShares([20, -20])).toEqual([0, 0]);
+    expect(percentShares([20, -50])).toEqual([0, 0]);
+  });
 });
 
 describe('donutArcPath', () => {

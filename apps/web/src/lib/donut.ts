@@ -5,8 +5,10 @@
 
 /**
  * Integer percentages that sum to exactly 100, by largest remainder —
- * plain rounding can total 99 or 101. All-zero (or non-positive-sum)
- * input yields all zeros.
+ * plain rounding can total 99 or 101. Values may be negative: each share is
+ * of the net sum and keeps its sign, so the positives can exceed 100 while
+ * the whole list still sums to 100. All-zero (or non-positive-sum) input
+ * yields all zeros.
  */
 export function percentShares(values: readonly number[]): number[] {
   const sum = values.reduce((s, v) => s + v, 0);
