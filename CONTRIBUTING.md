@@ -67,7 +67,8 @@ See [`CLAUDE.md`](./CLAUDE.md) and [`DESIGN.md`](./DESIGN.md) for architecture,
 a PR:
 
 ```bash
-npm install        # Node >= 20.10 (web build tooling); Go >= 1.21 for the server
+npm install        # Node >= 20.10 (web build tooling); Go 1.25 for the server (see server/go.mod;
+                   # Go >= 1.21 downloads that toolchain by itself)
 npm run build      # TS workspaces + `go build` the server binary
 npm test           # vitest (web/core) + `go test ./...` (server domain & API)
 npm run typecheck  # tsc --noEmit + `go vet`
@@ -75,6 +76,9 @@ npm run typecheck  # tsc --noEmit + `go vet`
 
 TypeScript strict mode and `go vet` are the static-analysis gates; there is no
 separate linter.
+
+The same three commands run on every pull request
+(`.github/workflows/tests.yml`), so a PR shows a red check if one fails.
 
 ## Pull requests
 
