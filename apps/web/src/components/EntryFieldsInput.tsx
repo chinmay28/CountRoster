@@ -1,6 +1,11 @@
 import type { CSSProperties } from 'react';
 import type { TrackerField } from '@countroster/core';
-import { fieldColumnBasis, sliceColor, type FieldAnswers } from '../lib/fields.ts';
+import {
+  fieldColumnBasis,
+  flagsAsChips,
+  sliceColor,
+  type FieldAnswers,
+} from '../lib/fields.ts';
 import { readableInk } from '../lib/color.ts';
 
 interface EntryFieldsInputProps {
@@ -42,6 +47,12 @@ interface EntryFieldsInputProps {
  * In `compact` mode a Yes/No field collapses further still, to a single chip
  * that carries its own answer — see the prop. Those chips size to their text
  * rather than to a column, so they wrap as many to a row as fit.
+ *
+ * A tracker with many Yes/No fields (`flagsAsChips`) gets the same chips even
+ * where there is room to scroll: twenty label-over-two-pills blocks are a wall
+ * of identical buttons, while twenty chips are a list of names you tick. There
+ * they are gathered into one full-width group, where the first of them sat,
+ * with a line saying how the taps cycle.
  */
 export function EntryFieldsInput({
   fields,
@@ -55,6 +66,39 @@ export function EntryFieldsInput({
 
   function set(fieldId: string, value: FieldAnswers[string]) {
     onChange({ ...answers, [fieldId]: value });
+  }
+
+  // Many Yes/No fields fold into chips, gathered into one group.
+  const gathered = !compact && flagsAsChips(fields);
+  const firstFlag = gathered ? fields.find((f) => f.kind === 'flag') : undefined;
+
+  function flagChip(field: TrackerField) {
+    const answer = answers[field.id] ?? null;
+    const on = answer === 1 || answer === true;
+    const off = answer === 0 || answer === false;
+    const tint = accent ?? 'var(--accent)';
+    return (
+      <button
+        type="button"
+        key={field.id}
+        className={`pill pill--state${on ? ' pill--on' : ''}${off ? ' pill--state-off' : ''}`}
+        aria-label={`${field.name}: ${on ? 'yes' : off ? 'no' : 'not answered'}`}
+        disabled={disabled}
+        style={
+          on
+            ? { background: tint, borderColor: tint, color: readableInk(accent ?? '#4ECDC4') }
+            : undefined
+        }
+        onClick={() => set(field.id, on ? 0 : off ? null : 1)}
+      >
+        {(on || off) && (
+          <span className="pill__mark" aria-hidden="true">
+            {on ? '✓' : '✕'}
+          </span>
+        )}
+        {field.name}
+      </button>
+    );
   }
 
   return (
@@ -116,30 +160,24 @@ export function EntryFieldsInput({
           // is filled (Yes) or outlined-and-ticked (No) while a blank one
           // stays quiet. The state is in the accessible name too: the glyph
           // is decoration, and "Wet diaper" alone wouldn't say what it holds.
-          if (compact) {
+          if (compact) return flagChip(field);
+          if (gathered) {
+            if (field !== firstFlag) return null;
+            const flags = fields.filter((f) => f.kind === 'flag');
+            const answered = flags.filter((f) => answers[f.id] != null).length;
             return (
-              <button
-                type="button"
-                key={field.id}
-                className={`pill pill--state${on ? ' pill--on' : ''}${
-                  off ? ' pill--state-off' : ''
-                }`}
-                aria-label={`${field.name}: ${on ? 'yes' : off ? 'no' : 'not answered'}`}
-                disabled={disabled}
-                style={
-                  on
-                    ? { background: tint, borderColor: tint, color: readableInk(accent ?? '#4ECDC4') }
-                    : undefined
-                }
-                onClick={() => set(field.id, on ? 0 : off ? null : 1)}
+              <div
+                className="entry-fields__flags"
+                key="flags"
+                role="group"
+                aria-label="Yes / No details"
               >
-                {(on || off) && (
-                  <span className="pill__mark" aria-hidden="true">
-                    {on ? '✓' : '✕'}
-                  </span>
-                )}
-                {field.name}
-              </button>
+                <span className="entry-fields__label">
+                  Tap once for yes, again for no, again to clear
+                  {answered > 0 && ` · ${answered} answered`}
+                </span>
+                <div className="entry-fields__pills">{flags.map(flagChip)}</div>
+              </div>
             );
           }
 

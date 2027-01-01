@@ -793,8 +793,11 @@ a {
   gap: 0.75rem;
   align-items: end;
 }
-/* The optional note spans the full width, above the submit button. */
-.detail__custom-note {
+/* The optional note spans the full width, above the submit button — and so
+   do the custom fields, which would otherwise be squeezed into the button's
+   own `auto` column. */
+.detail__custom-note,
+.detail__custom > .entry-fields {
   grid-column: 1 / -1;
 }
 .detail__custom-note textarea {
@@ -2662,6 +2665,13 @@ input.txn__name:focus {
 .entry-fields__label {
   font-size: 0.85rem;
   color: var(--muted);
+}
+/* Many Yes/No fields gathered into one block of chips (see `flagsAsChips`):
+   always a full row, whatever the fields around it are doing. */
+.entry-fields > .entry-fields__flags {
+  display: grid;
+  gap: 0.45rem;
+  flex-basis: 100%;
 }
 .entry-fields__pills {
   display: flex;
