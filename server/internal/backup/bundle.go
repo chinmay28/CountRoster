@@ -235,20 +235,19 @@ func (s *Service) ImportBundle(data []byte, confirmOverwrite bool) (*ImportResul
 		return nil, errors.New("Bundle integrity check failed: tables checksum mismatch")
 	}
 
-	if !confirmOverwrite {
-		rows, err := s.St.Query(`SELECT COUNT(*) AS n FROM trackers`)
-		if err != nil {
-			return nil, err
-		}
-		if len(rows) > 0 {
-			if n, ok := rows[0].Get("n").(int64); ok && n > 0 {
-				return nil, errors.New("Refusing to overwrite a non-empty database; pass confirmOverwrite.")
-			}
-		}
-	}
-
 	importedRows := jsjson.NewObj()
 	err = s.St.Transaction(func(tx storage.Storage) error {
+		// Checked in the transaction that deletes, so nothing can be written
+		// between the answer and the DELETEs that rely on it.
+		if !confirmOverwrite {
+			empty, err := isEmpty(tx)
+			if err != nil {
+				return err
+			}
+			if !empty {
+				return errors.New("Refusing to overwrite a non-empty database; pass confirmOverwrite.")
+			}
+		}
 		// Delete children before parents.
 		for i := len(backupTables) - 1; i >= 0; i-- {
 			if err := tx.Exec(`DELETE FROM ` + backupTables[i].Name); err != nil {

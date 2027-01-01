@@ -157,6 +157,29 @@ func TestUseServerKeepsTheLocalDataDormantWithASafetyBundle(t *testing.T) {
 	}
 }
 
+// A phone that holds groups and no trackers still has something to lose: it
+// isn't "empty", so copying the server's data over it saves a bundle first.
+func TestAPhoneWithOnlyAGroupIsBackedUpBeforeItIsReplaced(t *testing.T) {
+	srv := newServer(t)
+	_, c := newEngine(t, t.TempDir())
+	c.mustJSON("POST", "/api/groups", map[string]any{"name": "Evening"}, nil, 201)
+	if c.status().LocalEmpty {
+		t.Error("a phone with a group reported empty")
+	}
+
+	var s Status
+	c.mustJSON("POST", "/_engine/sync/enable",
+		map[string]string{"url": srv.URL, "strategy": StrategyUseServer}, nil, 200)
+	c.mustJSON("POST", "/_engine/sync/disable", map[string]string{"strategy": StrategyCopyFromServer}, &s, 200)
+	reasons := []string{}
+	for _, b := range s.SafetyBundles {
+		reasons = append(reasons, strings.SplitN(b.Name, "-", 2)[1])
+	}
+	if joined(reasons) != "before-copy-from-server.countroster.zip,before-sync.countroster.zip" {
+		t.Errorf("safety bundles %v", reasons)
+	}
+}
+
 func TestReplaceServerOverwritesItAfterBackingItUp(t *testing.T) {
 	srv := newServer(t)
 	pwa := &client{t: t, base: srv.URL}

@@ -71,6 +71,20 @@ describe('BackupService', () => {
     expect(ok.imported_rows.trackers).toBe(1);
   });
 
+  it('refuses to erase a group from a DB that has no trackers', async () => {
+    const { app } = await seed();
+    const bytes = await app.backup.exportBundle({ app_version: '1.0.0' });
+    const dest = await makeTestApp();
+    await dest.app.groups.create({ name: 'Evening' });
+
+    await expect(dest.app.backup.importBundle(bytes)).rejects.toThrow(/non-empty/);
+    expect((await dest.app.groups.list()).map((g) => g.name)).toEqual(['Evening']);
+    expect(await dest.app.trackers.list()).toEqual([]);
+
+    await dest.app.backup.importBundle(bytes, { confirmOverwrite: true });
+    expect((await dest.app.groups.list()).map((g) => g.name)).toEqual(['Morning']);
+  });
+
   it('detects a corrupted tables payload via checksum', async () => {
     const { app } = await seed();
     const bytes = await app.backup.exportBundle({ app_version: '1.0.0' });
