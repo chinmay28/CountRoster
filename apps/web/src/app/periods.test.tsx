@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
@@ -29,9 +29,28 @@ function renderApp(test: TestCore, initialPath: string) {
   );
 }
 
+/**
+ * The suite's "now": a midweek noon in the middle of a month. The assertions
+ * below name windows relative to today ("Yesterday", "This month", a bare
+ * "Jun 13"), so on the real clock they held only on days when yesterday and
+ * the day before shared today's week, month and year — and failed every 1st.
+ * Only `Date` is faked; timers stay real so findBy/waitFor still poll.
+ */
+const MID_MONTH = new Date(2026, 5, 17, 12, 0, 0);
+
+/** Pin the wall clock the UI and `makeTestCore` both read. */
+function pinNow(now: Date) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(now);
+}
+
 let test: TestCore;
 beforeEach(async () => {
+  pinNow(MID_MONTH);
   test = await makeTestCore();
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 /** ISO for `daysAgo` days before now, at midday local — safely inside a day. */
@@ -675,6 +694,67 @@ describe('period table', () => {
     await user.click(screen.getByLabelText('Hide empty periods'));
     expect(footer()).toHaveTextContent('12 days');
     expect(footer()).toHaveTextContent('7 glasses');
+  });
+});
+
+describe('on the first day of a year', () => {
+  // The boundary the suite used to trip over by accident, now on purpose:
+  // yesterday is in another month *and* another year.
+  beforeEach(async () => {
+    pinNow(new Date(2027, 0, 1, 12, 0, 0));
+    test = await makeTestCore();
+  });
+
+  it('dates a window in last year with its year', async () => {
+    const tracker = await test.createTracker({
+      name: 'Water',
+      kind: 'count',
+      reset_period: 'daily',
+    });
+    await test.core.entries.log(tracker.id, { value: 2, occurred_at: daysAgo(0, 9) });
+    await test.core.entries.log(tracker.id, { value: 5, occurred_at: daysAgo(4, 9) });
+    const user = userEvent.setup();
+    renderApp(test, `/trackers/${tracker.id}`);
+
+    await screen.findByRole('tab', { name: 'Today' });
+    const stepBack = (from: string) =>
+      user.click(
+        within(screen.getByRole('tabpanel', { name: from })).getByRole('button', {
+          name: 'Previous day',
+        }),
+      );
+    await stepBack('Today');
+    await stepBack('Yesterday');
+
+    // A bare "Dec 30" on Jan 1 would leave the year to guesswork.
+    const dated = new Date(2026, 11, 30).toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    expect(screen.getByRole('tab', { name: dated })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: dated })).toBeInTheDocument();
+  });
+
+  it('keeps yesterday’s entries out of this month', async () => {
+    const tracker = await seedDaily(test); // 2 entries today, 1 yesterday
+    const user = userEvent.setup();
+    renderApp(test, `/trackers/${tracker.id}`);
+    await user.click(await screen.findByRole('tab', { name: 'By period' }));
+    await screen.findByRole('table');
+    await user.click(
+      within(screen.getByRole('group', { name: 'Table period' })).getByRole('button', {
+        name: 'Month',
+      }),
+    );
+
+    const table = await screen.findByRole('table');
+    const count = (label: string) =>
+      within(within(table).getByRole('rowheader', { name: label }).closest('tr')!)
+        .getAllByRole('cell')[2]!;
+    // Yesterday was December: it belongs to last month's row, not this one's.
+    expect(count('This month')).toHaveTextContent('2');
+    expect(count('Last month')).toHaveTextContent('1');
   });
 });
 

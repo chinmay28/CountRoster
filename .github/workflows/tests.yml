@@ -1,0 +1,64 @@
+name: Tests
+
+# The three commands CONTRIBUTING.md asks for before a pull request — build,
+# test, typecheck — run on every pull request and on main, so a red suite is
+# seen before merge rather than after. The Android shell has its own workflow
+# (android.yml); dependency licences have theirs (licenses.yml).
+#
+# `npm test` chains the suites with && and so stops at the first red one.
+# Here each suite is its own step that runs even when an earlier one failed,
+# so one run reports the web, Go and script results together.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Build, test, typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - run: npm ci
+
+      # Also what the web tests need: they import the compiled core's types.
+      # The checkout is shallow, so the binary is stamped patch 0 — fine for
+      # a check; release.yml is the only workflow whose version matters.
+      - name: Build
+        run: npm run build
+
+      - name: Web and core tests (vitest)
+        if: ${{ !cancelled() }}
+        run: npm run test --workspaces --if-present
+
+      - name: Server tests (go test)
+        if: ${{ !cancelled() }}
+        run: npm run test:server
+
+      - name: Script tests
+        if: ${{ !cancelled() }}
+        run: npm run test:scripts
+
+      - name: Typecheck and go vet
+        if: ${{ !cancelled() }}
+        run: npm run typecheck
