@@ -249,6 +249,39 @@ describe('logging with custom fields', () => {
     await waitFor(() => expect(chip()).toHaveAccessibleName('Wet diaper: not answered'));
   });
 
+  /**
+   * A tracker with many Yes/No fields (a card per purchase, say) folds them
+   * into one group of chips on the detail form instead of a Yes and a No pill
+   * under every name.
+   */
+  it('folds many yes/no fields into one group of chips on the detail form', async () => {
+    const user = userEvent.setup();
+    const tracker = await test.createTracker({ name: 'Spend', kind: 'number' });
+    const cards = await test.core.fields.replace(
+      tracker.id,
+      ['Amex', 'Bilt', 'Discover', 'Robinhood'].map((name) => ({ name, kind: 'flag' as const })),
+    );
+    renderApp(test, `/trackers/${tracker.id}`);
+
+    const form = await screen.findByRole('tabpanel', { name: 'Log an entry' });
+    const group = within(form).getByRole('group', { name: 'Yes / No details' });
+    expect(within(group).getAllByRole('button')).toHaveLength(4);
+    expect(within(form).queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+
+    await user.click(within(group).getByRole('button', { name: 'Bilt: not answered' }));
+    expect(within(group).getByRole('button', { name: 'Bilt: yes' })).toBeInTheDocument();
+    expect(group).toHaveTextContent('1 answered');
+    await user.click(within(form).getByRole('button', { name: 'Log entry' }));
+
+    await waitFor(async () => {
+      const entries = await test.core.entries.forTracker(tracker.id);
+      expect(entries).toHaveLength(1);
+      expect(entries[0]!.fields).toHaveLength(1);
+      expect(entries[0]!.fields[0]!.field_id).toBe(cards[1]!.id);
+      expect(entries[0]!.fields[0]!.number_value).toBe(1);
+    });
+  });
+
   it('edits an entry answer in place', async () => {
     const user = userEvent.setup();
     const { tracker, feedType } = await feedingTracker(test);

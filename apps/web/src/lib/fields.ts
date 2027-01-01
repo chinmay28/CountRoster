@@ -162,6 +162,16 @@ export function fieldColumnBasis(field: TrackerField): string {
   return `${Math.round(Math.max(name, controls) * 100) / 100}rem`;
 }
 
+/**
+ * Whether a form should fold its Yes/No fields into one-tap chips rather than
+ * give each a label over a Yes and a No pill. A few questions read best with
+ * both answers in view; past that the pills become a wall of identical
+ * buttons and the field names — the only thing that differs — get lost.
+ */
+export function flagsAsChips(fields: readonly TrackerField[]): boolean {
+  return fields.filter((f) => f.kind === 'flag').length >= 4;
+}
+
 /** Fields a breakdown can chart — a number field has no distinct answers. */
 export function chartableFields(fields: readonly TrackerField[]): TrackerField[] {
   return fields.filter((f) => f.kind !== 'number');
