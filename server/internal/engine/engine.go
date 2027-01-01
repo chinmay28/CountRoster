@@ -303,16 +303,9 @@ func (e *Engine) status() (Status, error) {
 	return s, nil
 }
 
-// localEmpty applies the backup import's own test: no trackers, nothing to
+// localEmpty applies the backup import's own test: nothing a restore would
 // lose.
-func (e *Engine) localEmpty() (bool, error) {
-	rows, err := e.st.DB.Query(`SELECT COUNT(*) AS n FROM trackers`)
-	if err != nil {
-		return false, err
-	}
-	n, _ := rows[0].Get("n").(int64)
-	return n == 0, nil
-}
+func (e *Engine) localEmpty() (bool, error) { return e.st.Backup.Empty() }
 
 func (e *Engine) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	s, err := e.status()

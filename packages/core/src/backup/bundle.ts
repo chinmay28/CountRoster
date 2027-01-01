@@ -12,7 +12,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 export interface ImportOptions {
-  /** If false, refuse to import when the local DB already holds trackers. */
+  /** If false, refuse to import when the local DB already holds user data. */
   confirmOverwrite?: boolean;
 }
 
@@ -135,19 +135,15 @@ class BackupServiceImpl implements BackupService {
       throw new Error('Bundle integrity check failed: tables checksum mismatch');
     }
 
-    if (!opts.confirmOverwrite) {
-      const existing = await this.storage.query<{ n: number }>(
-        `SELECT COUNT(*) AS n FROM trackers`,
-      );
-      if ((existing[0]?.n ?? 0) > 0) {
+    const imported_rows: Record<string, number> = {};
+    await this.storage.transaction(async (tx) => {
+      // Checked in the transaction that deletes, so nothing can be written
+      // between the answer and the DELETEs that rely on it.
+      if (!opts.confirmOverwrite && !(await isEmpty(tx))) {
         throw new Error(
           'Refusing to overwrite a non-empty database; pass confirmOverwrite.',
         );
       }
-    }
-
-    const imported_rows: Record<string, number> = {};
-    await this.storage.transaction(async (tx) => {
       // Delete children before parents.
       for (let i = BACKUP_TABLES.length - 1; i >= 0; i--) {
         await tx.exec(`DELETE FROM ${BACKUP_TABLES[i]!.name}`);
@@ -175,6 +171,21 @@ class BackupServiceImpl implements BackupService {
 
     return { imported_rows, schema_version: manifest.schema_version };
   }
+}
+
+/**
+ * Whether the DB holds nothing a restore would lose: no row in any table it
+ * replaces. Trackers alone are not the answer — a group or an imported card
+ * transaction can exist without one. app_meta is skipped: migrations write
+ * it, so it is never empty.
+ */
+async function isEmpty(storage: Storage): Promise<boolean> {
+  for (const { name } of BACKUP_TABLES) {
+    if (name === 'app_meta') continue;
+    const rows = await storage.query(`SELECT 1 FROM ${name} LIMIT 1`);
+    if (rows.length > 0) return false;
+  }
+  return true;
 }
 
 /** Coerce a JSON-parsed value into a SQL-bindable param. */

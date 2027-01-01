@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/chinmay28/countroster/server/internal/backup"
 )
 
 // NormalizeURL turns what a person types ("pi.local:8787",
@@ -158,7 +160,7 @@ func (r Remote) Probe(ctx context.Context) (ServerInfo, error) {
 		URL:      r.Base.String(),
 		Version:  health.Version,
 		APILevel: health.APILevel,
-		Empty:    manifest.RowCounts["trackers"] == 0,
+		Empty:    backup.EmptyCounts(manifest.RowCounts),
 	}, nil
 }
 

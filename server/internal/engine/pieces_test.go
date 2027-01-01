@@ -177,6 +177,18 @@ func TestProbeReadsARealServer(t *testing.T) {
 	}
 }
 
+func TestProbeCountsAServerWithOnlyAGroupAsHoldingData(t *testing.T) {
+	srv := newServer(t)
+	(&client{t: t, base: srv.URL}).mustJSON("POST", "/api/groups", map[string]any{"name": "Morning"}, nil, 201)
+	info, err := remoteFor(t, srv.URL).Probe(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Empty {
+		t.Error("server with a group reported empty")
+	}
+}
+
 func TestProbeTellsWhatWentWrong(t *testing.T) {
 	notUs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/health" {

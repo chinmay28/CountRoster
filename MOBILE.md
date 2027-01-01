@@ -196,7 +196,7 @@ as it was.
 ### 6.1 Turning sync on (`POST /_engine/sync/enable`)
 
 The engine probes the server first: is it CountRoster, at what `api_level`,
-and is it empty (no trackers, the backup import's own test)?
+and is it empty (no row in any table a restore replaces, the backup import's own test)?
 
 | Phone | Server | Choices (default first) |
 |---|---|---|
