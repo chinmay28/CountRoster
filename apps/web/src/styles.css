@@ -2912,6 +2912,12 @@ input.txn__name:focus {
   height: 160px;
   flex-shrink: 0;
 }
+/* Stands where the pie would when the entries net to zero or less. */
+.breakdown__net {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.85rem;
+}
 .breakdown__legend {
   list-style: none;
   margin: 0;
