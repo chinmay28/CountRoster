@@ -127,9 +127,12 @@ export function FieldBreakdownSection({
   // Entries can cancel out: $20 spent and $20 refunded nets to nothing, but it
   // was still logged. Only a positive total is a whole to take shares of, so
   // otherwise the legend stands alone, without the pie or the percentages.
+  // Shares are of that net total and keep their sign: a category that nets
+  // negative reads as a negative percentage, the rest add to more than 100,
+  // and the column as a whole sums to exactly 100.
   const logged = rows.some((r) => r.slice.count > 0);
   const hasWhole = total > 0;
-  const shares = percentShares(rows.map((r) => Math.max(0, r.slice.total)));
+  const shares = percentShares(rows.map((r) => r.slice.total));
   const subject = byCategory ? 'category' : active!.name.toLowerCase();
   const windowLabel = window ? centerLabel(window.label) : 'all time';
 
@@ -254,8 +257,9 @@ function BreakdownPie({
   windowLabel: string;
 }) {
   // Cumulative shares → one sector per slice with something in it. A negative
-  // total (a refund outweighing its category) can't be a share of a whole, so
-  // it draws nothing and the legend carries it.
+  // total (a refund outweighing its category) can't be drawn as a sector, so
+  // it draws nothing and the legend carries its negative share. The sectors
+  // are sized against each other; their labels are shares of the net total.
   const sum = rows.reduce((s, r) => s + Math.max(0, r.slice.total), 0);
   let cursor = 0;
   const arcs = rows.map((row, i) => {

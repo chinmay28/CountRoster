@@ -14,6 +14,30 @@ push to `main` is not a release. A `v*` tag (or a `release/v*` branch) works
 too. A heading must name the tag exactly — the workflow refuses to publish a tag
 that isn't the version its commit builds, or one this file doesn't name.
 
+## v2027.1.140 — negative categories, and breakdowns on derived trackers
+
+**Downloads:** `countroster-linux-arm64` (the server, `.sha256` beside it) and
+**`countroster-android.apk`**, the Android app — the same web client, so
+everything below is in both.
+
+- **A category that nets negative shows a negative share.** The Breakdown
+  card used to read it as 0%. Shares are now of the net total and keep their
+  sign, so the positive categories can pass 100% and the column adds up to
+  exactly 100. The pie still draws only the positive categories, sized
+  against each other.
+- **Entries that cancel out stay in sight.** A breakdown netting to zero or
+  less used to say "Nothing logged"; it now lists each row's amount and
+  count, with the net in place of the pie.
+- **Derived trackers get a Breakdown card.** Their sources' Yes/No fields,
+  matched by name, are the categories — a household's spending by category
+  across each card's tracker.
+- **Many Yes/No fields fold into chips.** A tracker with four or more gets
+  one group of tap-to-cycle chips on the log form and inline entry edits,
+  instead of a Yes and a No pill for each.
+- **A restore asks before erasing anything.** An unconfirmed restore is
+  refused when the database holds any user data, not only trackers — groups
+  or imported transactions alone used to be overwritten silently.
+
 ## v2026.12.134 — a pie by category, and a quick-log screen that stays put
 
 **Downloads:** `countroster-linux-arm64` (the server, `.sha256` beside it) and

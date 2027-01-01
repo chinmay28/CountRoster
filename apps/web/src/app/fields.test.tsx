@@ -370,6 +370,26 @@ describe('breakdown card', () => {
     expect(within(card).getByText('Yes').closest('li')!.textContent).toContain('1 entry');
   });
 
+  it('shows a category that nets negative as a negative share of the total', async () => {
+    const tracker = await test.createTracker({ name: 'Spending', kind: 'number', unit: '$' });
+    const [food, travel] = await test.core.fields.replace(tracker.id, [
+      { name: 'Food', kind: 'flag' },
+      { name: 'Travel', kind: 'flag' },
+    ]);
+    await test.core.entries.log(tracker.id, { value: 150, fields: { [food!.id]: true } });
+    await test.core.entries.log(tracker.id, { value: -50, fields: { [travel!.id]: true } });
+
+    renderApp(test, `/trackers/${tracker.id}`);
+
+    const card = (await screen.findByText('Breakdown')).closest('section')!;
+    const rows = (await within(card).findAllByRole('listitem')).map((li) => li.textContent);
+    // Shares of the $100 net: 150% and -50%, which together are the whole.
+    expect(rows[0]).toContain('Food');
+    expect(rows[0]).toContain('150%');
+    expect(rows[1]).toContain('Travel');
+    expect(rows[1]).toContain('-50%');
+  });
+
   it.each([
     { net: 'zero', refund: -20, total: 'Net total $0' },
     { net: 'negative', refund: -50, total: 'Net total -$30' },
