@@ -370,6 +370,47 @@ describe('breakdown card', () => {
     expect(within(card).getByText('Yes').closest('li')!.textContent).toContain('1 entry');
   });
 
+  it.each([
+    { net: 'zero', refund: -20, total: 'Net total $0' },
+    { net: 'negative', refund: -50, total: 'Net total -$30' },
+  ])('keeps the entries in sight when they net to a $net total', async ({ refund, total }) => {
+    const user = userEvent.setup();
+    const tracker = await test.createTracker({ name: 'Spending', kind: 'number', unit: '$' });
+    const [food, travel] = await test.core.fields.replace(tracker.id, [
+      { name: 'Food', kind: 'flag' },
+      { name: 'Travel', kind: 'flag' },
+    ]);
+    await test.core.entries.log(tracker.id, { value: 20, fields: { [food!.id]: true } });
+    await test.core.entries.log(tracker.id, { value: refund, fields: { [travel!.id]: true } });
+
+    renderApp(test, `/trackers/${tracker.id}`);
+
+    const card = (await screen.findByText('Breakdown')).closest('section')!;
+    await within(card).findByText('Travel', { selector: '.breakdown__name' });
+    const rows = within(card).getAllByRole('listitem').map((li) => li.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatch(/^Food.*20.* · 1 entry$/);
+    expect(rows[1]).toMatch(new RegExp(`^Travel.*${-refund}.* · 1 entry$`));
+    // No whole to take a share of: no pie, no percentages, and the net says why.
+    expect(within(card).queryByRole('img')).toBeNull();
+    expect(card).not.toHaveTextContent('%');
+    expect(card).toHaveTextContent(total);
+    expect(card).not.toHaveTextContent('Nothing logged');
+
+    // A single field's own split follows the same rule.
+    await user.selectOptions(within(card).getByLabelText('Breakdown field'), food!.id);
+    await within(card).findByText('Not set');
+    expect(within(card).getByText('Yes').closest('li')!).toHaveTextContent('1 entry');
+  });
+
+  it('says nothing was logged only when nothing was', async () => {
+    const { tracker } = await feedingTracker(test);
+    renderApp(test, `/trackers/${tracker.id}`);
+    const card = (await screen.findByText('Breakdown')).closest('section')!;
+    expect(card).toHaveTextContent('Nothing logged yet.');
+    expect(within(card).queryByRole('listitem')).toBeNull();
+  });
+
   it('shows the total to the cent, set smaller rather than cut short', async () => {
     const tracker = await test.createTracker({ name: 'Cashback', kind: 'number', unit: '$' });
     const [amex] = await test.core.fields.replace(tracker.id, [

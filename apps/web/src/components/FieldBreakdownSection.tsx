@@ -124,6 +124,11 @@ export function FieldBreakdownSection({
         )
     : colored;
   const total = rows.reduce((sum, r) => sum + r.slice.total, 0);
+  // Entries can cancel out: $20 spent and $20 refunded nets to nothing, but it
+  // was still logged. Only a positive total is a whole to take shares of, so
+  // otherwise the legend stands alone, without the pie or the percentages.
+  const logged = rows.some((r) => r.slice.count > 0);
+  const hasWhole = total > 0;
   const shares = percentShares(rows.map((r) => Math.max(0, r.slice.total)));
   const subject = byCategory ? 'category' : active!.name.toLowerCase();
   const windowLabel = window ? centerLabel(window.label) : 'all time';
@@ -168,20 +173,26 @@ export function FieldBreakdownSection({
         {window ? `, ${window.label.toLowerCase()}` : ''}.
       </p>
 
-      {total <= 0 ? (
+      {!logged ? (
         <p className="muted">
           {window ? 'Nothing logged in this period.' : 'Nothing logged yet.'}
         </p>
       ) : (
         <div className="breakdown__body">
-          <BreakdownPie
-            tracker={tracker}
-            rows={rows}
-            shares={shares}
-            total={total}
-            subject={subject}
-            windowLabel={windowLabel}
-          />
+          {hasWhole ? (
+            <BreakdownPie
+              tracker={tracker}
+              rows={rows}
+              shares={shares}
+              total={total}
+              subject={subject}
+              windowLabel={windowLabel}
+            />
+          ) : (
+            <p className="muted breakdown__net">
+              Net total {formatValue(tracker, total)}, so there are no shares to chart.
+            </p>
+          )}
           <ul className="breakdown__legend">
             {rows.map(({ slice, color }, i) => (
               <li key={slice.key || 'unset'} className="breakdown__item">
@@ -192,7 +203,7 @@ export function FieldBreakdownSection({
                 />
                 <span className="breakdown__name">{slice.label}</span>
                 <span className="muted breakdown__share">
-                  {formatValue(tracker, slice.total)} · {shares[i]}% ·{' '}
+                  {formatValue(tracker, slice.total)} · {hasWhole && `${shares[i]}% · `}
                   {slice.count} {slice.count === 1 ? 'entry' : 'entries'}
                 </span>
               </li>
