@@ -141,6 +141,19 @@ The cloud routes add two statuses to `api.handleErr`: `cloud.ConfigError`→400
 came from Dropbox/Google). `api.New` takes the service as its fourth argument
 and skips the routes when it's nil.
 
+### The Cashbacks import lives in `internal/cashbacks`
+
+`server/internal/cashbacks` pulls card transactions from a Cashbacks server
+into the transactions inbox: `Client.Fetch` (one GET of Cashbacks'
+`/api/v1/transactions/export`, redirects not followed) and `Service` (the
+`cashbacks_settings` singleton row: address and token, entered on the Settings
+page). It is a pull, made when the owner presses the button, for the days they
+name. Like the cloud settings, **the row is not in the backup bundle and the
+token never leaves over the API** (`cashbacks.Settings` has no token field).
+Its errors map in `api.handleErr`: `cashbacks.ConfigError`→400,
+`cashbacks.SourceError`→502. `api.New` takes the service as its fifth
+argument and skips the routes when it's nil.
+
 ### Backup format is cross-implementation
 
 `internal/backup` produces/consumes the `.countroster.zip` bundle (manifest + `all.json` + CSVs, stored uncompressed). The manifest checksum is SHA-256 over the **JavaScript-canonical** JSON serialization of the tables — `internal/jsjson` reproduces `JSON.stringify` byte-for-byte (ECMA number formatting, minimal escaping, insertion-ordered keys). Golden fixtures in `internal/backup/testdata/` (a bundle exported by the TS implementation) prove bundles round-trip across implementations; don't regenerate them casually. (Reminders were removed as a feature; the `reminders` table remains in the schema because migrations are append-only and old backups must round-trip.)

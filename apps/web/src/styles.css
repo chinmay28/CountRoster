@@ -1399,6 +1399,20 @@ a {
   margin: 1rem 0;
   padding: 1rem;
 }
+.txn__cashbacks {
+  display: grid;
+  gap: 0.6rem;
+}
+.txn__cashbacks-form {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+.txn__cashbacks-days {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
 .txn__bulk {
   margin: 0 0 1rem;
   display: flex;

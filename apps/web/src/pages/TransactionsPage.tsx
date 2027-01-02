@@ -4,6 +4,8 @@ import { useCore } from '../app/CoreContext.tsx';
 import { useAsync } from '../app/useAsync.ts';
 import { formatDate } from '../lib/format.ts';
 import { parseTransactionsCsv } from '../lib/transactionsCsv.ts';
+import { importFromCashbacks } from '../api/client.ts';
+import { CashbacksImport } from '../components/CashbacksImport.tsx';
 
 const STATUSES: { status: TransactionListStatus; label: string }[] = [
   { status: 'pending', label: 'To review' },
@@ -42,6 +44,7 @@ export function TransactionsPage() {
   async function run(action: () => Promise<string | null>) {
     setBusy(true);
     setError(null);
+    setNotice(null); // an earlier import's result must not sit beside a new error
     try {
       const message = await action();
       setNotice(message);
@@ -66,6 +69,18 @@ export function TransactionsPage() {
       return `${parts.join(', ')}.`;
     });
     if (fileInput.current) fileInput.current.value = '';
+  }
+
+  async function onImportCashbacks(range: { from: string; to: string }) {
+    await run(async () => {
+      const result = await importFromCashbacks(range);
+      if (result.imported === 0 && result.duplicates === 0) {
+        return 'Cashbacks has no transactions for those days.';
+      }
+      const parts = [`Imported ${result.imported} new from Cashbacks`];
+      if (result.duplicates > 0) parts.push(`skipped ${result.duplicates} already imported`);
+      return `${parts.join(', ')}.`;
+    });
   }
 
   const pending = status === 'pending' ? (list.data ?? []) : [];
@@ -137,6 +152,7 @@ export function TransactionsPage() {
             if (file) void onImportFile(file);
           }}
         />
+        <CashbacksImport disabled={busy} onImport={(range) => void onImportCashbacks(range)} />
         {notice && <p className="data__ok" role="status">{notice}</p>}
         {error && <p className="error">{error}</p>}
       </section>

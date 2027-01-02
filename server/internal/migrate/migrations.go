@@ -26,6 +26,7 @@ var Migrations = []Migration{
 	{Version: 9, Name: "009_cloud_backup", Up: m009CloudBackup},
 	{Version: 10, Name: "010_cloud_provider_credentials", Up: m010CloudProviderCredentials},
 	{Version: 11, Name: "011_secondary_units", Up: m011SecondaryUnits},
+	{Version: 12, Name: "012_cashbacks_settings", Up: m012CashbacksSettings},
 }
 
 // LatestVersion is the highest schema version known to this build.
@@ -333,4 +334,20 @@ const m010CloudProviderCredentials = `
 const m011SecondaryUnits = `
     ALTER TABLE trackers ADD COLUMN secondary_unit TEXT;
     ALTER TABLE trackers ADD COLUMN secondary_factor REAL;
+  `
+
+// m012CashbacksSettings is where the Cashbacks server to import card
+// transactions from is kept: its address and its API token, entered on the
+// Settings page so that an import is a range of days and a button.
+//
+// A single row, fixed at id 1. Like the cloud backup tables, this one is
+// deliberately absent from the backup bundle: the token is a credential,
+// and an export must not carry it.
+const m012CashbacksSettings = `
+    CREATE TABLE IF NOT EXISTS cashbacks_settings (
+      id         INTEGER PRIMARY KEY CHECK (id = 1),
+      url        TEXT NOT NULL,
+      token      TEXT NOT NULL,
+      updated_at TEXT
+    );
   `

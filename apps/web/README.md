@@ -113,6 +113,17 @@ Visualizations & organization:
   category — for US Bank, derived from each row's Merchant Category Code).
   Review, rename or dismiss rows, then file them: each confirmed transaction
   becomes an entry in its tracker with a note carrying the transaction name.
+  **Import from Cashbacks** pulls the same rows from a
+  [Cashbacks](https://github.com/chinmay28/cashbacks) server instead of a
+  file. Its address and API token are saved once under **Settings →
+  Cashbacks** (`/api/cashbacks`); the page then asks only for a range of days
+  (`POST /api/transactions/import/cashbacks`, which fetches Cashbacks'
+  `GET /api/v1/transactions/export` for those days). Nothing is pulled until
+  you press the button, and days already imported are skipped. The token is
+  kept on the server (`cashbacks_settings`), is never returned by the API and
+  is left out of backups. Needs Cashbacks v2027.1.36 or later. With the
+  Android app running on the phone itself, give the address as an IP: the
+  engine resolves no names here.
 - **Quick log** (`/trackers/:id/quick`) — a dedicated full-screen logging page for
   one tracker, reached from the "Quick log" button on its detail page. It renders
   outside the app chrome (no header, tab bar or footer) so it can be bookmarked

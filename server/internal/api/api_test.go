@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/chinmay28/countroster/server/internal/backup"
+	"github.com/chinmay28/countroster/server/internal/cashbacks"
 	"github.com/chinmay28/countroster/server/internal/core"
 	"github.com/chinmay28/countroster/server/internal/migrate"
 	"github.com/chinmay28/countroster/server/internal/storage"
@@ -32,7 +33,8 @@ func newServer(t *testing.T) *httptest.Server {
 	}
 	app := core.New(st, timeutil.SystemClock)
 	bk := &backup.Service{St: st, Clock: timeutil.SystemClock}
-	srv := httptest.NewServer(New(app, bk, FileSource{Path: st.Path}, nil))
+	srv := httptest.NewServer(New(app, bk, FileSource{Path: st.Path}, nil,
+		&cashbacks.Service{St: st, Clock: timeutil.SystemClock}))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -904,5 +906,113 @@ func TestBucketsCarryMinAndMax(t *testing.T) {
 	}
 	if empty := buckets[0]; empty["min"] != 0.0 || empty["max"] != 0.0 {
 		t.Errorf("empty bucket should report a zero spread, got %v", empty)
+	}
+}
+
+// The Cashbacks server is saved once, in Settings; transactions are then
+// pulled from it on request, for a range of days, and staged like an
+// uploaded CSV.
+func TestImportFromCashbacks(t *testing.T) {
+	const token = "a-token-of-some-length"
+	export := `{"transactions":[
+		{"id":"a","date":"2027-01-01","description":"EXAMPLE COFFEE","amount":-4.5,"account":"Chase 0806"},
+		{"id":"b","date":"2027-01-01","description":"EXAMPLE COFFEE","amount":-4.5,"account":"Chase 0806"},
+		{"id":"c","date":"2027-01-05","description":"TRAVEL CREDIT","amount":300,"account":"Chase 0806"}]}`
+	var asked []string
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RequestURI())
+		if r.Header.Get("Authorization") != "Bearer "+token {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Query().Get("from") == "2027-02-01" {
+			w.Write([]byte(`{"transactions":[]}`))
+			return
+		}
+		w.Write([]byte(export))
+	}))
+	t.Cleanup(source.Close)
+	c := &client{t: t, base: newServer(t).URL}
+	pull := func(from, to string, out any) int {
+		return c.postJSON("/api/transactions/import/cashbacks", m{"from": from, "to": to}, out)
+	}
+	save := func(body m, out any) int {
+		resp, data := c.do("PUT", "/api/cashbacks", body)
+		if out != nil {
+			json.Unmarshal(data, out)
+		}
+		return resp.StatusCode
+	}
+
+	// Nothing saved yet: the settings say so, and an import is refused
+	// with where to go.
+	var settings, bad m
+	if status := c.getJSON("/api/cashbacks", &settings); status != 200 || settings["configured"] != false || settings["url"] != "" {
+		t.Fatalf("no server saved: %d %v", status, settings)
+	}
+	if status := pull("2027-01-01", "2027-01-05", &bad); status != 400 || !strings.Contains(bad["error"].(string), "Settings") {
+		t.Errorf("import with nothing saved: %d %v", status, bad)
+	}
+	if status := save(m{"url": "not an address", "token": token}, &bad); status != 400 {
+		t.Errorf("a bad address: %d %v", status, bad)
+	}
+
+	// Saved: the answer, and every later read, holds the address and
+	// never the token.
+	resp, data := c.do("PUT", "/api/cashbacks", m{"url": source.URL + "/", "token": token})
+	if resp.StatusCode != 200 || strings.Contains(string(data), token) || !strings.Contains(string(data), `"configured":true`) {
+		t.Fatalf("save: %d %s", resp.StatusCode, data)
+	}
+	if _, data := c.do("GET", "/api/cashbacks", nil); strings.Contains(string(data), token) || !strings.Contains(string(data), source.URL) {
+		t.Errorf("settings read back: %s", data)
+	}
+
+	var got m
+	if status := pull("2027-01-01", "2027-01-05", &got); status != 200 {
+		t.Fatalf("import: %d %v", status, got)
+	}
+	if got["imported"] != float64(3) || got["duplicates"] != float64(0) {
+		t.Fatalf("summary: %v", got)
+	}
+	if len(asked) != 1 || asked[0] != "/api/v1/transactions/export?from=2027-01-01&to=2027-01-05" {
+		t.Errorf("Cashbacks was asked %v", asked)
+	}
+	first := got["transactions"].([]any)[0].(m)
+	if first["status"] != "pending" || first["account"] != "Chase 0806" || first["amount"] != -4.5 ||
+		first["raw_description"] != "EXAMPLE COFFEE" {
+		t.Errorf("staged row: %v", first)
+	}
+
+	// The same days again add nothing: both equal coffees are recognised.
+	var again m
+	if status := pull("2027-01-01", "2027-01-05", &again); status != 200 ||
+		again["imported"] != float64(0) || again["duplicates"] != float64(3) {
+		t.Errorf("second pull: %d %v", status, again)
+	}
+	// Days with nothing are an empty summary, not an error.
+	var none m
+	if status := pull("2027-02-01", "2027-02-28", &none); status != 200 ||
+		none["imported"] != float64(0) || len(none["transactions"].([]any)) != 0 {
+		t.Errorf("empty days: %d %v", status, none)
+	}
+	// A request the caller can fix is 400; a failure at Cashbacks is 502.
+	if status := pull("2027-01-05", "2027-01-01", &bad); status != 400 {
+		t.Errorf("days reversed: %d", status)
+	}
+	source.Close()
+	if status := pull("2027-01-01", "2027-01-05", &bad); status != 502 || !strings.Contains(bad["error"].(string), "did not answer") {
+		t.Errorf("Cashbacks down: %d %v", status, bad)
+	}
+
+	// Forgotten: the import is refused again, and the inbox keeps its rows.
+	if resp, _ := c.do("DELETE", "/api/cashbacks", nil); resp.StatusCode != 204 {
+		t.Errorf("forget: %d", resp.StatusCode)
+	}
+	if status := pull("2027-01-01", "2027-01-05", &bad); status != 400 {
+		t.Errorf("import after forgetting: %d", status)
+	}
+	var list []m
+	if c.getJSON("/api/transactions?status=pending", &list); len(list) != 3 {
+		t.Errorf("inbox holds %d, want 3", len(list))
 	}
 }

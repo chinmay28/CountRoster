@@ -103,7 +103,7 @@ func newCloudServer(t *testing.T) *cloudFixture {
 	}
 	svc := cloud.NewService(st, timeutil.SystemClock, bk, cloud.Registry{provider},
 		AppVersion, "https://roster.example")
-	srv := httptest.NewServer(New(app, bk, FileSource{Path: st.Path}, svc))
+	srv := httptest.NewServer(New(app, bk, FileSource{Path: st.Path}, svc, nil))
 	t.Cleanup(srv.Close)
 	return &cloudFixture{srv: srv, provider: provider}
 }

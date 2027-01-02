@@ -7,6 +7,7 @@ import {
 } from '../api/client.ts';
 import { AboutSection } from '../components/AboutSection.tsx';
 import { ArchivedTrackers } from '../components/ArchivedTrackers.tsx';
+import { CashbacksSettings } from '../components/CashbacksSettings.tsx';
 import { CloudBackupSettings } from '../components/CloudBackupSettings.tsx';
 import { SyncSettings } from '../components/SyncSettings.tsx';
 import { useEngine } from '../app/EngineContext.tsx';
@@ -104,6 +105,9 @@ export function DataPage() {
       {/* Directly under Export: it's the same bundle, just written for you
           on a schedule instead of on a tap. */}
       <CloudBackupSettings />
+
+      {/* Where the Transactions page imports from; nothing on an old server. */}
+      <CashbacksSettings />
 
       <section className="card data__section">
         <h2>Restore</h2>

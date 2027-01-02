@@ -339,3 +339,59 @@ export async function importBackup(
   }
   return data;
 }
+
+/** The Cashbacks server saved in Settings. The token is never returned. */
+export interface CashbacksSettings {
+  /** True when an address and a token are saved. */
+  configured: boolean;
+  /** The saved address, or `''`. */
+  url: string;
+}
+
+async function cashbacksCall<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    ...(body === undefined
+      ? {}
+      : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+  const text = await res.text();
+  let data: unknown;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    data = undefined;
+  }
+  if (!res.ok) {
+    const message =
+      data && typeof data === 'object' && 'error' in data
+        ? String((data as { error: unknown }).error)
+        : res.status === 404
+          ? 'This server is too old to import from Cashbacks. Update it first.'
+          : `Request failed (${res.status})`;
+    throw new ApiError(message, res.status, data);
+  }
+  return data as T;
+}
+
+/** Which Cashbacks server is saved, if any. */
+export const getCashbacksSettings = () => cashbacksCall<CashbacksSettings>('GET', '/cashbacks');
+
+/**
+ * Save the Cashbacks server's address and token. An empty token keeps the one
+ * already saved, so the address can be corrected without typing it again.
+ */
+export const saveCashbacksSettings = (input: { url: string; token: string }) =>
+  cashbacksCall<CashbacksSettings>('PUT', '/cashbacks', input);
+
+/** Forget the saved Cashbacks server. */
+export const forgetCashbacksSettings = () => cashbacksCall<void>('DELETE', '/cashbacks');
+
+/**
+ * Pull the card transactions that posted from the first day to the last
+ * (`YYYY-MM-DD`, both included) from the saved Cashbacks server into the
+ * inbox. Answers with the import's own summary; asking again for days
+ * already pulled adds nothing.
+ */
+export const importFromCashbacks = (range: { from: string; to: string }) =>
+  cashbacksCall<TransactionImportResult>('POST', '/transactions/import/cashbacks', range);
