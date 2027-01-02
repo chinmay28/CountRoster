@@ -906,3 +906,77 @@ func TestBucketsCarryMinAndMax(t *testing.T) {
 		t.Errorf("empty bucket should report a zero spread, got %v", empty)
 	}
 }
+
+// Transactions are pulled from a Cashbacks server on request, for a range
+// of days, and staged like an uploaded CSV.
+func TestImportFromCashbacks(t *testing.T) {
+	const token = "a-token-of-some-length"
+	export := `{"transactions":[
+		{"id":"a","date":"2027-01-01","description":"EXAMPLE COFFEE","amount":-4.5,"account":"Chase 0806"},
+		{"id":"b","date":"2027-01-01","description":"EXAMPLE COFFEE","amount":-4.5,"account":"Chase 0806"},
+		{"id":"c","date":"2027-01-05","description":"TRAVEL CREDIT","amount":300,"account":"Chase 0806"}]}`
+	var asked []string
+	cashbacks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RequestURI())
+		if r.Header.Get("Authorization") != "Bearer "+token {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Query().Get("from") == "2027-02-01" {
+			w.Write([]byte(`{"transactions":[]}`))
+			return
+		}
+		w.Write([]byte(export))
+	}))
+	t.Cleanup(cashbacks.Close)
+	c := &client{t: t, base: newServer(t).URL}
+	ask := func(url, tok, from, to string, out any) int {
+		return c.postJSON("/api/transactions/import/cashbacks", m{"url": url, "token": tok, "from": from, "to": to}, out)
+	}
+
+	var got m
+	if status := ask(cashbacks.URL, token, "2027-01-01", "2027-01-05", &got); status != 200 {
+		t.Fatalf("import: %d %v", status, got)
+	}
+	if got["imported"] != float64(3) || got["duplicates"] != float64(0) {
+		t.Fatalf("summary: %v", got)
+	}
+	if len(asked) != 1 || asked[0] != "/api/v1/transactions/export?from=2027-01-01&to=2027-01-05" {
+		t.Errorf("Cashbacks was asked %v", asked)
+	}
+	first := got["transactions"].([]any)[0].(m)
+	if first["status"] != "pending" || first["account"] != "Chase 0806" || first["amount"] != -4.5 ||
+		first["raw_description"] != "EXAMPLE COFFEE" {
+		t.Errorf("staged row: %v", first)
+	}
+
+	// The same days again add nothing: both equal coffees are recognised.
+	var again m
+	if status := ask(cashbacks.URL, token, "2027-01-01", "2027-01-05", &again); status != 200 ||
+		again["imported"] != float64(0) || again["duplicates"] != float64(3) {
+		t.Errorf("second pull: %d %v", status, again)
+	}
+	// Days with nothing are an empty summary, not an error.
+	var none m
+	if status := ask(cashbacks.URL, token, "2027-02-01", "2027-02-28", &none); status != 200 ||
+		none["imported"] != float64(0) || len(none["transactions"].([]any)) != 0 {
+		t.Errorf("empty days: %d %v", status, none)
+	}
+
+	// A request the caller can fix is 400; a failure at Cashbacks is 502.
+	var bad m
+	if status := ask("not an address", token, "2027-01-01", "2027-01-05", &bad); status != 400 || bad["error"] == nil {
+		t.Errorf("bad address: %d %v", status, bad)
+	}
+	if status := ask(cashbacks.URL, token, "2027-01-05", "2027-01-01", &bad); status != 400 {
+		t.Errorf("days reversed: %d", status)
+	}
+	if status := ask(cashbacks.URL, "wrong-token", "2027-01-01", "2027-01-05", &bad); status != 502 ||
+		!strings.Contains(bad["error"].(string), "refused the token") {
+		t.Errorf("wrong token: %d %v", status, bad)
+	}
+	var list []m
+	if c.getJSON("/api/transactions?status=pending", &list); len(list) != 3 {
+		t.Errorf("inbox holds %d, want 3", len(list))
+	}
+}

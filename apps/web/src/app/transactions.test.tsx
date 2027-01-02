@@ -251,4 +251,76 @@ describe('transactions inbox', () => {
     expect(await screen.findByDisplayValue('Mystery')).toBeInTheDocument();
     expect(await test.core.entries.forTracker(groceries.id)).toHaveLength(2);
   });
+
+  describe('import from Cashbacks', () => {
+    const answer = (status: number, body: unknown) =>
+      vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+    beforeEach(() => {
+      localStorage.clear();
+    });
+
+    it('asks the server for the days picked and reports what came', async () => {
+      const user = userEvent.setup();
+      const fetchMock = answer(200, { imported: 3, duplicates: 1, transactions: [] });
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        renderApp(test);
+        await user.click(await screen.findByText('Import from Cashbacks'));
+        const go = screen.getByRole('button', { name: /import these days/i });
+        expect(go).toBeDisabled(); // no address or token yet
+
+        await user.type(screen.getByLabelText('Cashbacks address'), 'http://cash.example:8484');
+        await user.type(screen.getByLabelText('Cashbacks token'), 'a-token-of-some-length');
+        const from = screen.getByLabelText('From');
+        const to = screen.getByLabelText('To');
+        await user.clear(from);
+        await user.type(from, '2027-01-01');
+        await user.clear(to);
+        await user.type(to, '2027-01-15');
+        await user.click(go);
+
+        expect(await screen.findByText('Imported 3 new from Cashbacks, skipped 1 already imported.')).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+        expect(url).toBe('/api/transactions/import/cashbacks');
+        expect(init.method).toBe('POST');
+        expect(JSON.parse(String(init.body))).toEqual({
+          url: 'http://cash.example:8484',
+          token: 'a-token-of-some-length',
+          from: '2027-01-01',
+          to: '2027-01-15',
+        });
+        // The server is remembered in this browser for next time.
+        expect(JSON.parse(localStorage.getItem('countroster.cashbacks') ?? '{}')).toEqual({
+          url: 'http://cash.example:8484',
+          token: 'a-token-of-some-length',
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("shows the server's reason when the import fails, and says when there is nothing", async () => {
+      const user = userEvent.setup();
+      localStorage.setItem(
+        'countroster.cashbacks',
+        JSON.stringify({ url: 'http://cash.example:8484', token: 'a-token-of-some-length' }),
+      );
+      vi.stubGlobal('fetch', answer(502, { error: 'Cashbacks refused the token' }));
+      try {
+        renderApp(test);
+        // A remembered server opens the form, filled in.
+        expect(await screen.findByLabelText('Cashbacks address')).toHaveValue('http://cash.example:8484');
+        await user.click(screen.getByRole('button', { name: /import these days/i }));
+        expect(await screen.findByText('Cashbacks refused the token')).toBeInTheDocument();
+
+        vi.stubGlobal('fetch', answer(200, { imported: 0, duplicates: 0, transactions: [] }));
+        await user.click(screen.getByRole('button', { name: /import these days/i }));
+        expect(await screen.findByText('Cashbacks has no transactions for those days.')).toBeInTheDocument();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
 });

@@ -339,3 +339,48 @@ export async function importBackup(
   }
   return data;
 }
+
+/** Where a Cashbacks server is and which days to take from it. */
+export interface CashbacksImportRequest {
+  /** The server's address, e.g. `http://host:8484`. */
+  url: string;
+  /** Its API token. Sent with this request and stored nowhere by the server. */
+  token: string;
+  /** First and last day, `YYYY-MM-DD`, both included. */
+  from: string;
+  to: string;
+}
+
+/**
+ * Pull the card transactions that posted in a range of days from a Cashbacks
+ * server into the inbox. The CountRoster server does the fetching (a browser
+ * may not call another origin), and answers with the import's own summary.
+ * Asking again for days already pulled adds nothing.
+ */
+export async function importFromCashbacks(
+  input: CashbacksImportRequest,
+  opts: { baseUrl?: string } = {},
+): Promise<TransactionImportResult> {
+  const res = await fetch(`${opts.baseUrl ?? API_BASE}/transactions/import/cashbacks`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const text = await res.text();
+  let data: unknown;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    data = undefined;
+  }
+  if (!res.ok) {
+    const message =
+      data && typeof data === 'object' && 'error' in data
+        ? String((data as { error: unknown }).error)
+        : res.status === 404
+          ? 'This server is too old to import from Cashbacks. Update it first.'
+          : `Import failed (${res.status})`;
+    throw new ApiError(message, res.status, data);
+  }
+  return data as TransactionImportResult;
+}
