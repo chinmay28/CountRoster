@@ -4,7 +4,7 @@ import { useCore } from '../app/CoreContext.tsx';
 import { useAsync } from '../app/useAsync.ts';
 import { formatDate } from '../lib/format.ts';
 import { parseTransactionsCsv } from '../lib/transactionsCsv.ts';
-import { importFromCashbacks, type CashbacksImportRequest } from '../api/client.ts';
+import { importFromCashbacks } from '../api/client.ts';
 import { CashbacksImport } from '../components/CashbacksImport.tsx';
 
 const STATUSES: { status: TransactionListStatus; label: string }[] = [
@@ -71,9 +71,9 @@ export function TransactionsPage() {
     if (fileInput.current) fileInput.current.value = '';
   }
 
-  async function onImportCashbacks(req: CashbacksImportRequest) {
+  async function onImportCashbacks(range: { from: string; to: string }) {
     await run(async () => {
-      const result = await importFromCashbacks(req);
+      const result = await importFromCashbacks(range);
       if (result.imported === 0 && result.duplicates === 0) {
         return 'Cashbacks has no transactions for those days.';
       }
@@ -152,7 +152,7 @@ export function TransactionsPage() {
             if (file) void onImportFile(file);
           }}
         />
-        <CashbacksImport disabled={busy} onImport={(req) => void onImportCashbacks(req)} />
+        <CashbacksImport disabled={busy} onImport={(range) => void onImportCashbacks(range)} />
         {notice && <p className="data__ok" role="status">{notice}</p>}
         {error && <p className="error">{error}</p>}
       </section>

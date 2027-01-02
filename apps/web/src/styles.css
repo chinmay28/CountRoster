@@ -1399,9 +1399,9 @@ a {
   margin: 1rem 0;
   padding: 1rem;
 }
-.txn__cashbacks > summary {
-  cursor: pointer;
-  font-weight: 600;
+.txn__cashbacks {
+  display: grid;
+  gap: 0.6rem;
 }
 .txn__cashbacks-form {
   display: grid;

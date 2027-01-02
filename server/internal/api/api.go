@@ -41,7 +41,7 @@ var AppVersion = version.String()
 //	1  custom fields on trackers and entries
 //	2  POST /api/entries/batch-delete
 //	3  GET /api/trackers/{id}/stats/category-breakdown
-//	4  POST /api/transactions/import/cashbacks
+//	4  /api/cashbacks and POST /api/transactions/import/cashbacks
 const APILevel = 4
 
 const (
@@ -62,16 +62,17 @@ type server struct {
 	backup *backup.Service
 	file   FileSource
 	cloud  *cloud.Service
-	// cashbacks fetches from a Cashbacks server. The zero value is the
-	// production client.
-	cashbacks cashbacks.Client
+	// cashbacks keeps the Cashbacks server's address and token and imports
+	// from it. Nil leaves its routes out.
+	cashbacks *cashbacks.Service
 }
 
 // New builds the /api handler. Pure wiring — no listening — so tests can
 // mount it against a memory-backed core. `cl` may be nil, which leaves the
-// cloud-backup routes unregistered.
-func New(app *core.App, bk *backup.Service, file FileSource, cl *cloud.Service) http.Handler {
-	s := &server{app: app, backup: bk, file: file, cloud: cl}
+// cloud-backup routes unregistered; so does a nil `cb` for the Cashbacks
+// import.
+func New(app *core.App, bk *backup.Service, file FileSource, cl *cloud.Service, cb *cashbacks.Service) http.Handler {
+	s := &server{app: app, backup: bk, file: file, cloud: cl, cashbacks: cb}
 	mux := http.NewServeMux()
 
 	// Trackers.
@@ -120,7 +121,13 @@ func New(app *core.App, bk *backup.Service, file FileSource, cl *cloud.Service) 
 	mux.HandleFunc("GET /api/transactions", s.listTransactions)
 	mux.HandleFunc("DELETE /api/transactions", s.clearTransactions)
 	mux.HandleFunc("POST /api/transactions/import", s.importTransactions)
-	mux.HandleFunc("POST /api/transactions/import/cashbacks", s.importFromCashbacks)
+	if cb != nil {
+		// The Cashbacks server to import from (Settings), and the import.
+		mux.HandleFunc("GET /api/cashbacks", s.getCashbacks)
+		mux.HandleFunc("PUT /api/cashbacks", s.putCashbacks)
+		mux.HandleFunc("DELETE /api/cashbacks", s.deleteCashbacks)
+		mux.HandleFunc("POST /api/transactions/import/cashbacks", s.importFromCashbacks)
+	}
 	mux.HandleFunc("GET /api/transactions/{id}", s.getTransaction)
 	mux.HandleFunc("PATCH /api/transactions/{id}", s.updateTransaction)
 	mux.HandleFunc("DELETE /api/transactions/{id}", s.deleteTransaction)
@@ -837,23 +844,55 @@ func (s *server) importTransactions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, result)
 }
 
+// getCashbacks says which Cashbacks server is saved: {"configured", "url"}.
+// The token is never returned.
+func (s *server) getCashbacks(w http.ResponseWriter, r *http.Request) {
+	got, err := s.cashbacks.Get()
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// putCashbacks saves the server: {"url", "token"}. An empty or absent token
+// keeps the one already saved.
+func (s *server) putCashbacks(w http.ResponseWriter, r *http.Request) {
+	body, ok := decodeBody(w, r)
+	if !ok {
+		return
+	}
+	addr, _ := bodyField(body, "url").(string)
+	token, _ := bodyField(body, "token").(string)
+	got, err := s.cashbacks.Save(addr, token)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+func (s *server) deleteCashbacks(w http.ResponseWriter, r *http.Request) {
+	if err := s.cashbacks.Forget(); err != nil {
+		handleErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // importFromCashbacks pulls the transactions that posted in a range of
-// days from a Cashbacks server and stages them like an uploaded CSV. The
-// body is {"url", "token", "from", "to"}; none of it is stored. The answer
-// is the import's own summary, with 200: {"imported", "duplicates",
-// "transactions"}. Asking again for days already pulled adds nothing.
+// days from the saved Cashbacks server and stages them like an uploaded
+// CSV. The body is {"from", "to"}. The answer is the import's own summary,
+// with 200: {"imported", "duplicates", "transactions"}. Asking again for
+// days already pulled adds nothing.
 func (s *server) importFromCashbacks(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeBody(w, r)
 	if !ok {
 		return
 	}
-	str := func(key string) string {
-		v, _ := bodyField(body, key).(string)
-		return v
-	}
-	items, err := s.cashbacks.Fetch(r.Context(), cashbacks.Request{
-		URL: str("url"), Token: str("token"), From: str("from"), To: str("to"),
-	})
+	from, _ := bodyField(body, "from").(string)
+	to, _ := bodyField(body, "to").(string)
+	items, err := s.cashbacks.Fetch(r.Context(), from, to)
 	if err != nil {
 		handleErr(w, err)
 		return

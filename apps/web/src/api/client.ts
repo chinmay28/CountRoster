@@ -340,31 +340,20 @@ export async function importBackup(
   return data;
 }
 
-/** Where a Cashbacks server is and which days to take from it. */
-export interface CashbacksImportRequest {
-  /** The server's address, e.g. `http://host:8484`. */
+/** The Cashbacks server saved in Settings. The token is never returned. */
+export interface CashbacksSettings {
+  /** True when an address and a token are saved. */
+  configured: boolean;
+  /** The saved address, or `''`. */
   url: string;
-  /** Its API token. Sent with this request and stored nowhere by the server. */
-  token: string;
-  /** First and last day, `YYYY-MM-DD`, both included. */
-  from: string;
-  to: string;
 }
 
-/**
- * Pull the card transactions that posted in a range of days from a Cashbacks
- * server into the inbox. The CountRoster server does the fetching (a browser
- * may not call another origin), and answers with the import's own summary.
- * Asking again for days already pulled adds nothing.
- */
-export async function importFromCashbacks(
-  input: CashbacksImportRequest,
-  opts: { baseUrl?: string } = {},
-): Promise<TransactionImportResult> {
-  const res = await fetch(`${opts.baseUrl ?? API_BASE}/transactions/import/cashbacks`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(input),
+async function cashbacksCall<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    ...(body === undefined
+      ? {}
+      : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
   });
   const text = await res.text();
   let data: unknown;
@@ -379,8 +368,30 @@ export async function importFromCashbacks(
         ? String((data as { error: unknown }).error)
         : res.status === 404
           ? 'This server is too old to import from Cashbacks. Update it first.'
-          : `Import failed (${res.status})`;
+          : `Request failed (${res.status})`;
     throw new ApiError(message, res.status, data);
   }
-  return data as TransactionImportResult;
+  return data as T;
 }
+
+/** Which Cashbacks server is saved, if any. */
+export const getCashbacksSettings = () => cashbacksCall<CashbacksSettings>('GET', '/cashbacks');
+
+/**
+ * Save the Cashbacks server's address and token. An empty token keeps the one
+ * already saved, so the address can be corrected without typing it again.
+ */
+export const saveCashbacksSettings = (input: { url: string; token: string }) =>
+  cashbacksCall<CashbacksSettings>('PUT', '/cashbacks', input);
+
+/** Forget the saved Cashbacks server. */
+export const forgetCashbacksSettings = () => cashbacksCall<void>('DELETE', '/cashbacks');
+
+/**
+ * Pull the card transactions that posted from the first day to the last
+ * (`YYYY-MM-DD`, both included) from the saved Cashbacks server into the
+ * inbox. Answers with the import's own summary; asking again for days
+ * already pulled adds nothing.
+ */
+export const importFromCashbacks = (range: { from: string; to: string }) =>
+  cashbacksCall<TransactionImportResult>('POST', '/transactions/import/cashbacks', range);

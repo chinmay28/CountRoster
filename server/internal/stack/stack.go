@@ -13,6 +13,7 @@ import (
 
 	"github.com/chinmay28/countroster/server/internal/api"
 	"github.com/chinmay28/countroster/server/internal/backup"
+	"github.com/chinmay28/countroster/server/internal/cashbacks"
 	"github.com/chinmay28/countroster/server/internal/cloud"
 	"github.com/chinmay28/countroster/server/internal/core"
 	"github.com/chinmay28/countroster/server/internal/migrate"
@@ -91,7 +92,7 @@ func Open(opts Options) (*Stack, error) {
 		API: api.New(app, backupSvc, api.FileSource{
 			Path:       db.Path,
 			Checkpoint: db.Checkpoint,
-		}, cloudSvc),
+		}, cloudSvc, &cashbacks.Service{St: db, Clock: timeutil.SystemClock}),
 	}, nil
 }
 
